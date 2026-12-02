@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import hmac
 import html
+import ipaddress
 import os
 import re
 import secrets
@@ -31,6 +32,20 @@ from dashboard.pagination import PAGE_SIZE, paginate
 from dashboard.runtime import ansible_tool
 from dashboard.room import ACTIONS, CAPABILITIES, SCOPES, RoomActions
 from dashboard.software import Software
+
+
+def client_ip_from_request(peer, headers):
+    """Return one validated address; only loopback peers may supply the proxy header."""
+    values = headers.get_all('X-CiscoLab-Client-IP', []) if peer == '127.0.0.1' else [peer]
+    if len(values) != 1 or not isinstance(values[0], str):
+        return None
+    value = values[0]
+    if value != value.strip() or '%' in value:
+        return None
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        return None
 from dashboard.playbook_groups import PlaybookGroups
 from dashboard.classroom import Classroom
 from dashboard.exercises import Exercises
@@ -64,6 +79,7 @@ ASSETS = {
 PUBLIC_ICONS = {
     '/assets/cisco-lab.svg': ('assets/cisco-lab.svg', 'image/svg+xml'),
     '/assets/cisco-lab-icon.png': ('assets/cisco-lab-icon.png', 'image/png'),
+    '/assets/landing-hintergrund.6232469e0f88.webp': ('assets/landing-hintergrund.6232469e0f88.webp', 'image/webp'),
 }
 AUTH_STYLESHEET = '/auth.' + hashlib.sha256((ROOT / 'dashboard/auth.css').read_bytes()).hexdigest()[:12] + '.css'
 PUBLIC_AUTH_ASSETS = {path: ('auth.css', 'text/css; charset=utf-8') for path in ('/auth.css', AUTH_STYLESHEET)}
@@ -84,15 +100,17 @@ THEME_PICKER = ('<label class="theme-picker">'+icon('<path d="M20 13.1A8 8 0 0 1
                 '<span class="theme-label">Darstellung</span><select data-theme-select aria-label="Darstellung">'
                 '<option value="system">System</option><option value="light">Hell</option>'
                 '<option value="dark">Dunkel</option></select></label>')
-APP_VERSION = '2026.11.25'
+APP_VERSION = '2026.12.02'
 FOOTER = ('<footer class="app-footer"><span class="footer-credit">2026 - Marc Schulz'
           '<a class="mail-icon" href="mailto:marc.schulz@bbs-einbeck.de" aria-label="E-Mail an Marc Schulz" title="E-Mail an Marc Schulz">' + MAIL_ICON + '</a></span>'
           '<a href="https://github.com/mail896/cisco-lab-ansible" target="_blank" rel="noopener noreferrer">' + GITHUB_ICON + 'GitHub</a>'
           '<a href="https://mail896.github.io/cisco-lab-ansible/" target="_blank" rel="noopener noreferrer">' + PAGES_ICON + 'Pages</a>'
           '<span class="app-version">Version ' + APP_VERSION + '</span></footer>')
 for page in ('/schuelerclients', '/installationsfolge', '/pilotdeploys',
-             '/sammelaktionen', '/backup', '/desktopbilder', '/playbooks', '/wartung', '/anmeldungen', '/repo-software','/unterricht','/aufgaben','/linux-aufgaben'):
+             '/sammelaktionen', '/backup', '/desktopbilder', '/playbooks', '/wartung', '/anmeldungen', '/repo-software','/unterricht','/aufgaben','/linux-aufgaben','/schuelerstart'):
     ASSETS[page] = ASSETS['/']
+
+
 
 
 # Students reach their start page and the two generators; other pages lead home.
@@ -161,7 +179,8 @@ class Handler(BaseHTTPRequestHandler):
             return False
         if '?' in path:
             path, self.query = path.split('?', 1)
-            if path != base + '/oidc/callback':
+            allowed_query = path == base + '/oidc/callback'
+            if not allowed_query:
                 return False
         if base:
             if path == base:
@@ -257,21 +276,23 @@ class Handler(BaseHTTPRequestHandler):
                 '<link rel="stylesheet" href="'+base+THEME_STYLESHEET+'"></head><body><div class="landing"><header class="brand">'
                 '<img src="' + base + '/assets/cisco-lab.svg" width="48" height="48" alt="">'
                 '<span>CISCO-LAB<small>BBS Einbeck</small></span>'+THEME_PICKER+'</header><main>'
-                '<section class="intro" aria-labelledby="welcome-title"><p class="eyebrow">Das Netzwerklabor im Blick</p>'
-                '<h1 id="welcome-title">Ein Raum.<br>Alles im Blick.</h1>'
-                '<p class="lead">Die zentrale Übersicht für unsere LAB-Rechner: Gerätestand, Installationen und Wartung an einem Ort.</p>'
-                '<div class="access-notes"><div><span class="access-dot"></span><h2>Für das Kollegium</h2>'
+                '<section class="intro" aria-labelledby="welcome-title"><p class="eyebrow">Das CISCO-LAB der BBS Einbeck</p>'
+                '<h1 id="welcome-title">Vom ersten Ping<br>bis zur Abschlussprüfung.</h1>'
+                '<p class="lead">Übungen, Fehlersuche und Prüfungstrainer, dazu die Technik des LAB an einem Ort.</p>'
+                '<div class="access-notes"><div><span class="access-dot student-dot"></span><h2>Für Schülerinnen und Schüler</h2>'
+                '<p>Übungen zu Netzplanung &amp; Routing und zur Fehlersuche im Netz selbst erzeugen und mit dem Prüfungstrainer für die Abschlussprüfung üben.</p></div>'
+                '<div><span class="access-dot"></span><h2>Für das Kollegium</h2>'
                 '<p>LAB-Status ansehen und Sammelaktionen ausführen.</p></div>'
                 '<div><span class="access-dot admin-dot"></span><h2>Für die Administration</h2>'
-                '<p>Geräte einrichten, Sammelaktionen starten und das LAB verwalten.</p></div>'
-                '<div><span class="access-dot student-dot"></span><h2>Für Schülerinnen und Schüler</h2>'
-                '<p>Übungen zu Netzplanung &amp; Routing und zur Fehlersuche im Netz selbst erzeugen, mit Musterlösung.</p></div></div></section>'
+                '<p>Geräte einrichten, Sammelaktionen starten und das LAB verwalten.</p></div></div></section>'
                 '<section class="login-card" aria-labelledby="login-title"><span class="login-mark">' + LOGIN_ICON + '</span>'
                 '<p class="eyebrow">Geschützter Schulbereich</p><h2 id="login-title">Willkommen im LAB</h2>'
                 '<p>Anmeldung mit dem IServ-Konto der BBS Einbeck.</p>' + notice +
                 '<a class="button" href="' + base + '/oidc/login">IServ Login' + LOGIN_ICON + '</a>'
                 '<p class="login-hint">Die Anmeldung erfolgt direkt bei IServ. Zugriff haben das Kollegium sowie Schülerinnen und Schüler; '
-                'Schülerkonten sehen den Bereich Unterricht. Andere Konten erhalten keinen Zugang.</p>' + local + '</section></main>' + FOOTER + '</div></body></html>')
+                'Schülerkonten sehen den Bereich Unterricht. Andere Konten erhalten keinen Zugang.</p>' + local + '</section></main>' +
+                FOOTER +
+                '</div></body></html>')
         self._send(status, body.encode(), 'text/html; charset=utf-8')
 
     def _auth_error(self, error, *, clear_transaction=False):
@@ -334,6 +355,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(403, {'error': 'Du hast Lesezugriff mit Sammelaktionen. Diese Verwaltungsaktion darf nur der Administrator starten.'})
             return False
         return True
+
 
     def _csrf(self):
         if getattr(self, 'session', None) and not same(self.headers.get('X-CSRF-Token'), self.session['csrf']):
@@ -400,6 +422,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(303, b'', 'text/plain; charset=utf-8',
                                   headers=[('Location', self.server.base_path + STUDENT_PAGES[0])])
             return self._json(403, {'error': 'Dieser Bereich ist für Schüler nicht freigegeben.'})
+        if self.path == '/schuelerstart' and getattr(self, 'identity', {}).get('role') != 'admin':
+            return self._send(303, b'', 'text/plain; charset=utf-8',
+                              headers=[('Location', self.server.base_path + '/')])
         if exercise_api.get(self) or exercise_api.get(self, *CLI_API, exports=CLI_EXPORTS):
             return
         if self.path == '/api/session':
@@ -656,6 +681,9 @@ class Handler(BaseHTTPRequestHandler):
                 action = ('<a class="logout-link" id="auth-logout" href="' + self.server.base_path + '/">Abmelden</a>' if user['source'] == 'oidc' else
                           '<a href="' + self.server.base_path + '/oidc/login">Mit IServ anmelden</a>' if getattr(self.server, 'auth', None) else '')
                 body = body.replace(b'__ROLE__', user['role'].encode())
+                if user['role'] == 'admin':
+                    body = body.replace(b'id="student-home" data-page="/"',
+                                        b'id="student-home" data-page="/schuelerstart"')
                 body = body.replace(b'__CSRF__', html.escape(csrf, quote=True).encode())
                 body = body.replace(b'__SESSION_LABEL__', html.escape(label).encode())
                 body = body.replace(b'__SESSION_ACTION__', action.encode())

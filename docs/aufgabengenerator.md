@@ -2,7 +2,7 @@
 
 [English](aufgabengenerator.en.md) · [Pages](https://mail896.github.io/cisco-lab-ansible/#exercises)
 
-**2026.11.25** · Routing-Aufgaben vorbereiten, bearbeiten und als PDF ausgeben
+**2026.12.02** · Routing-Aufgaben vorbereiten, bearbeiten und als PDF ausgeben
 
 Unter Unterricht → Netzplanung & Routing (bis 2026.11.24 „Aufgabengenerator“) entstehen Übungen für zwei LANs, zwei Router und zwei Switche. Vorschau, Aufgabentexte, Adressplan und Musterlösung gehören zu demselben Aufgabenstand. Die Erzeugung und die Exporte verändern keine Geräte.
 

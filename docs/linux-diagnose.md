@@ -2,7 +2,7 @@
 
 [English](linux-diagnose.en.md)
 
-**2026.11.25** · Netzwerkdiagnose und Troubleshooting auf der Linux-Kommandozeile üben
+**2026.12.02** · Netzwerkdiagnose und Troubleshooting auf der Linux-Kommandozeile üben
 
 Unter Unterricht → Fehlersuche im Netz (bis 2026.11.24 „Linux-Diagnose“) entstehen Übungen zu Netzwerkbefehlen unter Linux. Störungen und Befehlsausgaben werden simuliert; die Erzeugung und die Exporte verändern keine Geräte. Rechte, Sammlung, Vorlagen und Exporte funktionieren wie bei [Netzplanung & Routing](aufgabengenerator.md). Schülerinnen und Schüler können über ihren eigenen Zugang Übungen mit Musterlösung erzeugen, aber nichts speichern.
 

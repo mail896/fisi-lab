@@ -13,6 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
 import threading
+import uuid
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -20,6 +21,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from dashboard import auth
 from dashboard.server import Handler
+from dashboard import server
 
 OWNER = '11111111-1111-4111-8111-111111111111'
 READER = '22222222-2222-4222-8222-222222222222'
@@ -37,6 +39,18 @@ def info(account='teacher.test', uid=READER, group=True):
 
 
 class RoleTests(unittest.TestCase):
+    def test_student_group_keys_are_normalized_bounded_and_not_given_to_staff(self):
+        data = info('pupil.test', READER, False)
+        data['iserv:roles'] = ['student']
+        data['iserv:groups'] = [{'act': 'KLASSE.A', 'name': 'Klasse A'}, {'name': 'klasse.b'},
+                                {'act': 'klasse.a'}, {'name': 'ungültig!'}] + [
+                                    {'act': f'klasse.{i}'} for i in range(70)]
+        groups = auth.identity(data, settings())['groups']
+        self.assertEqual(groups[:2], ['klasse.a', 'klasse.b'])
+        self.assertEqual(len(groups), 50)
+        data['iserv:groups'].insert(0, {'name': 'Kollegium'})
+        self.assertNotIn('groups', auth.identity(data, settings()))
+
     def test_admin_is_bound_to_account_and_stable_uuid(self):
         self.assertEqual(auth.identity(info('lab.admin', OWNER), settings())['role'], 'admin')
         self.assertEqual(auth.identity(info('lab.admin'), settings())['role'], 'reader')
@@ -527,6 +541,19 @@ class SessionAndRouteTests(unittest.TestCase):
         self.assertEqual(handler._send.call_args.args[0], 200)
         self.assertTrue(json.loads(handler._send.call_args.args[1])['records'])
 
+    def test_student_start_page_is_an_admin_view(self):
+        sid, _ = self.login('admin')
+        admin = self.handler('/schuelerstart', sid=sid); admin.do_GET()
+        self.assertEqual(admin._send.call_args.args[0], 200)
+        body = admin._send.call_args.args[1]
+        self.assertIn(b'id="student-home" data-page="/schuelerstart"', body)
+        self.assertIn(b'data-admin-nav href="/cisco-lab/schuelerstart"', body)
+        sid, _ = self.login()
+        reader = self.handler('/schuelerstart', sid=sid); reader.do_GET()
+        self.assertEqual(reader._send.call_args.args[0], 303)
+        self.assertIn(('Location', '/cisco-lab/'), reader._send.call_args.kwargs['headers'])
+
+
     def test_admin_needs_csrf_and_cookie_reader_never_inherits_basic_admin(self):
         sid, session = self.login('admin')
         handler = self.handler('/api/refresh', 'POST', sid);handler.do_POST()
@@ -590,11 +617,16 @@ class SessionAndRouteTests(unittest.TestCase):
         status,headers,body=request('/')
         self.assertEqual(status,401);self.assertFalse(any(key.lower()=='www-authenticate' for key,_ in headers))
         self.assertIn(b'IServ Login',body)
+        self.assertNotIn(b'art-credit',body)
+        self.assertNotIn(b'style=',body)
+        self.assertEqual(dict(headers)['Content-Security-Policy'],
+                         "default-src 'self'; object-src 'none'; frame-ancestors 'none'")
         from dashboard.server import AUTH_STYLESHEET
         self.assertIn(AUTH_STYLESHEET.encode(),body)
         status,headers,css=request(AUTH_STYLESHEET)
         self.assertEqual(status,200)
         self.assertIn(b'.login-card',css)
+        self.assertIn(b'landing-hintergrund.6232469e0f88.webp',css)
         self.assertIn('max-age=3600',dict(headers)['Cache-Control'])
         for role in ('reader','admin'):
             user = info('lab.admin',OWNER) if role=='admin' else info()

@@ -1,5 +1,6 @@
 """Real browser controls with the offline exercise backend, no LAB devices."""
 import json
+import os
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,6 +14,12 @@ from dashboard.exercise_outputs import pdf, solution_zip
 
 BASE=fixtures.BASE
 expect=fixtures.expect if fixtures.sync_playwright else None
+
+
+def artifact_path(path):
+    target = Path(os.environ.get('LAB_SCREENSHOTS', '.checks')) / Path(path).relative_to('.checks')
+    target.parent.mkdir(parents=True, exist_ok=True)
+    return target
 
 
 @unittest.skipUnless(fixtures.sync_playwright,'Optional local browser runtime')
@@ -100,7 +107,7 @@ class ExerciseBrowserTests(unittest.TestCase):
         expect(self.page.locator('#exercise-message')).to_contain_text('Vorlage gespeichert')
         saved=self.store.state(self.user)['templates'][0]['text']['work']
         self.assertTrue('<strong>' in saved or '<b>' in saved,saved)
-        self.page.screenshot(path='.checks/exercise-review-2026-11-10/editor.png',full_page=True)
+        self.page.screenshot(path=str(artifact_path('.checks/exercise-review-2026-11-10/editor.png')),full_page=True)
         self.page.locator('#exercise-title').fill('Überarbeitet')
         self.page.locator('#exercise-template-save').click()
         expect(self.page.locator('#exercise-template')).to_contain_text('Überarbeitet')
@@ -115,7 +122,7 @@ class ExerciseBrowserTests(unittest.TestCase):
         self.assertEqual(download.value.failure(),None)
         self.assertTrue(Path(download.value.path()).read_bytes().startswith(b'PK'))
         self.assertEqual(self.errors,[])
-        artifact=Path('.checks/exercise-layout-symbols');artifact.mkdir(parents=True,exist_ok=True)
+        artifact=artifact_path('.checks/exercise-layout-symbols/vorschau.png').parent
         self.page.screenshot(path=str(artifact/'vorschau.png'),full_page=True)
 
     def test_admin_standard_and_export_current_formatting_without_saving_attempts(self):
@@ -164,7 +171,7 @@ class ExerciseBrowserTests(unittest.TestCase):
         expect(self.page.locator('#exercise-panel-text .jodit-wysiwyg').nth(3)).to_contain_text('Vorbereitung für Team {{team}}')
         self.assertEqual(self.errors,[])
         self.assertFalse(any(path=='/api/classroom' for path,_ in self.calls))
-        self.page.screenshot(path='.checks/exercise-draft/gui-desktop.png',full_page=True)
+        self.page.screenshot(path=str(artifact_path('.checks/exercise-draft/gui-desktop.png')),full_page=True)
 
     def test_small_screen_dark_mode_and_ipv6_only(self):
         self.page.set_viewport_size(dict(width=390,height=844));self.page.emulate_media(color_scheme='dark')
@@ -173,7 +180,7 @@ class ExerciseBrowserTests(unittest.TestCase):
         expect(self.page.locator('#exercise-config')).to_contain_text('ipv6 unicast-routing')
         self.assertFalse('ip address ' in self.page.locator('#exercise-config').inner_text())
         self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
-        self.page.screenshot(path='.checks/exercise-draft/gui-mobile-dark.png',full_page=True)
+        self.page.screenshot(path=str(artifact_path('.checks/exercise-draft/gui-mobile-dark.png')),full_page=True)
         self.assertEqual(self.errors,[])
 
     def test_wireshark_tab_editors_shared_actions_and_german_number_validation(self):
@@ -220,7 +227,7 @@ class ExerciseBrowserTests(unittest.TestCase):
             self.assertIn('Eigener Arbeitsauftrag: icmp || icmpv6',extracted)
             self.assertNotIn('Eigene Musterlösung',extracted)
         self.page.locator('#exercise-tab-wireshark').click()
-        artifact=Path('.checks/exercise-wireshark-edit');artifact.mkdir(parents=True,exist_ok=True)
+        artifact=artifact_path('.checks/exercise-wireshark-edit/wireshark-tab.png').parent
         self.page.screenshot(path=str(artifact/'wireshark-tab.png'),full_page=True)
         self.assertEqual(self.errors,[])
 
@@ -263,7 +270,7 @@ class ExerciseBrowserTests(unittest.TestCase):
         if shutil.which('gs'):
             extracted=subprocess.run(['gs','-q','-dSAFER','-dBATCH','-dNOPAUSE','-sDEVICE=txtwrite','-sOutputFile=-','-'],input=data,capture_output=True,check=True).stdout.decode()
             self.assertIn('Alex / Robin',extracted);self.assertNotIn('Mia & Jonas',extracted)
-        artifact=Path('.checks/exercise-teams');artifact.mkdir(parents=True,exist_ok=True)
+        artifact=artifact_path('.checks/exercise-teams/team-2.pdf').parent
         (artifact/'team-2.pdf').write_bytes(data)
         self.page.screenshot(path=str(artifact/'namen-und-ip-auswahl.png'),full_page=True)
         self.page.reload()

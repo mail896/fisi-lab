@@ -2,7 +2,7 @@
 
 [Deutsch](aufgabengenerator.md) · [Pages](https://mail896.github.io/cisco-lab-ansible/en.html#exercises)
 
-**2026.11.25** · Prepare, edit and export routing exercises
+**2026.12.02** · Prepare, edit and export routing exercises
 
 Unterricht → Netzplanung & Routing (network planning and routing; called “Aufgabengenerator” until 2026.11.24) creates exercises for two LANs, two routers and two switches. The preview, task text, address plan and worked solution belong to the same exercise snapshot. Generating exercises and exporting files does not change any device.
 

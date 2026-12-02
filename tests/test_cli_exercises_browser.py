@@ -83,7 +83,8 @@ class CliExerciseBrowserTests(unittest.TestCase):
         expect(self.page.locator('#cli-meta')).to_contain_text('Ungespeicherte Vorschau')
         expect(self.page.locator('#cli-preview-name')).to_have_text('Mia & Jonas')
         expect(self.page.locator('.cli-terminal').first).to_be_visible()
-        self.assertGreaterEqual(self.page.locator('.cli-terminal').count(), 3)
+        # Wait for the rendered terminals instead of counting during rendering.
+        expect(self.page.locator('.cli-terminal').nth(2)).to_be_attached()
         expect(self.page.locator('#cli-solution')).to_be_hidden()
         self.assertEqual(self.store.state(self.user)['pagination']['total'], 0)
         self.shot('02-vorschau.png')

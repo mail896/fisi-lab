@@ -7,4 +7,5 @@ ProxyPassReverse /cisco-lab/ http://127.0.0.1:8765/cisco-lab/
     # Public entry point; the LAB application enforces IServ login and roles.
     Require all granted
     RequestHeader set X-Forwarded-Proto "https"
+    RequestHeader set X-CiscoLab-Client-IP "expr=%{REMOTE_ADDR}"
 </LocationMatch>

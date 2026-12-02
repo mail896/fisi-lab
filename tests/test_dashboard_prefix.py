@@ -113,9 +113,10 @@ class PrefixTests(unittest.TestCase):
         self.assertEqual(handler._send.call_args.args[:2], (200, b'reviewed cleanup'))
         self.assertIn(('Content-Disposition', 'attachment; filename="cisco-lab-teacher-cleanup.py"'), handler._send.call_args.kwargs['headers'])
 
-    def test_only_fixed_public_icons_bypass_authentication_and_allow_caching(self):
+    def test_only_fixed_public_login_assets_bypass_authentication_and_allow_caching(self):
         for path, kind in (('/assets/cisco-lab.svg', 'image/svg+xml'),
-                           ('/assets/cisco-lab-icon.png', 'image/png')):
+                           ('/assets/cisco-lab-icon.png', 'image/png'),
+                           ('/assets/landing-hintergrund.6232469e0f88.webp', 'image/webp')):
             handler = self.handler('/cisco-lab' + path)
             handler._authorized.return_value = False
             handler.do_GET()
@@ -123,7 +124,8 @@ class PrefixTests(unittest.TestCase):
             self.assertEqual(handler._send.call_args.args[0], 200)
             self.assertEqual(handler._send.call_args.args[2], kind)
             self.assertEqual(handler._send.call_args.kwargs['cache_control'], 'public, max-age=86400')
-        for path in ('/', '/api/state', '/assets/../index.html', '/assets/other.png'):
+        for path in ('/', '/api/state', '/assets/../index.html', '/assets/other.png',
+                     '/assets/landing-hintergrund.invalid.webp'):
             handler = self.handler('/cisco-lab' + path)
             handler._authorized.return_value = False
             handler.do_GET()

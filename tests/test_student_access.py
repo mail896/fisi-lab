@@ -141,7 +141,7 @@ class StudentRouteTests(unittest.TestCase):
         self.assertIn('Schüler'.encode(), page.args[1])
         home = self.request('/')
         self.assertEqual(home.args[0], 200); self.assertIn(b'id="student-home"', home.args[1])
-        for path in ('/wartung', '/anmeldungen', '/sammelaktionen', '/unterricht'):
+        for path in ('/wartung', '/anmeldungen', '/sammelaktionen', '/unterricht', '/schuelerstart'):
             result = self.request(path)
             self.assertEqual(result.args[0], 303)
             self.assertIn(('Location', '/cisco-lab/'), result.kwargs['headers'])

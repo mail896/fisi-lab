@@ -101,6 +101,24 @@ def role_names(value):
     return [name for name in names if 1 <= len(name) <= 80]
 
 
+def group_keys(value):
+    """Bounded, normalized class identifiers from verified provider groups."""
+    result = []
+    for row in groups(value):
+        if not isinstance(row, dict):
+            continue
+        for key in ('act', 'name'):
+            raw = row.get(key)
+            if not isinstance(raw, str):
+                continue
+            normalized = raw.casefold()
+            if 1 <= len(normalized) <= 80 and re.fullmatch(r'[a-z0-9._-]+', normalized) and normalized not in result:
+                result.append(normalized)
+                if len(result) == 50:
+                    return result
+    return result
+
+
 def identity(info, settings):
     if not isinstance(info, dict):
         raise Denied()
@@ -131,7 +149,10 @@ def identity(info, settings):
         # Role names only (never tokens) help to match IServ's naming.
         print('LAB-Zugang abgelehnt; IServ-Rollen:', sorted(set(re.sub(r'[^A-Za-z0-9_:-]', '?', n) for n in role_names(info.get('iserv:roles'))))[:10], flush=True)
         raise Denied(dict(account=account, name=name or account, role=None))
-    return dict(account=account, name=name or account, uuid=user_uuid, role=role)
+    result = dict(account=account, name=name or account, uuid=user_uuid, role=role)
+    if role == 'student':
+        result['groups'] = group_keys(info.get('iserv:groups'))
+    return result
 
 
 def configuration(path):
@@ -420,6 +441,9 @@ class Auth:
                 self.purge()
                 if self.sessions.get(key) is not session:
                     return None
+                # Sessions created before group capture need a fresh sign-in.
+                if identity.get('role') == 'student' and 'groups' not in snapshot.get('identity', {}):
+                    identity.pop('groups', None)
                 session.update(identity=identity, checked=self.clock())
                 return session
 

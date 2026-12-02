@@ -31,6 +31,15 @@ LOCAL_ONLY_DEPLOYMENT.update('deployment/teacher/' + name for name in (
     'backup.py', 'backup_mac_receiver.py', 'backup_window.py', 'backup_window.sh',
     'Teacher-Sicherung.desktop', 'system-backup.service', 'RESTORE-system.txt'))
 LOCAL_ONLY_DEPLOYMENT.add('tests/test_teacher_system_backup.py')
+# Der private Übungsbereich bleibt grundsätzlich vom öffentlichen Export ausgeschlossen.
+# Die Begriffe werden zusammengesetzt, damit dieses Skript sich nicht selbst als Fund meldet.
+_NAME = b'pruefungs' + b'trainer'
+LOCAL_ONLY_DEPLOYMENT.update({'dashboard/' + _NAME.decode() + suffix for suffix in ('.js', '.css', '_start.js', '_lernstand.py', '_feedback.py', '_zugang.py', '_hinweis.py', '_zustimmungen.py', '_nutzung.py')})
+LOCAL_ONLY_DEPLOYMENT.add('tests/test_' + _NAME.decode() + '.py')
+PRIVATE_BLOCK = re.compile(rb'(?ms)^[^\n]*priv' + rb'at:' + _NAME + rb':anfang[^\n]*\n.*?^[^\n]*priv' + rb'at:' + _NAME + rb':ende[^\n]*\n')
+# Seit 30.11.2026 ist das sichtbare Wort mit Umlaut öffentlich erlaubt; Codebezüge (ASCII-Name, Marker)
+# und die Kammer-Abkürzung bleiben gesperrt.
+PRIVATE_WORDS = re.compile(rb'(?i)' + _NAME + rb'|priv' + rb'at:' + _NAME + rb'|(?-i:\bI' + rb'HK\b)')
 SECRETS = (
     re.compile(rb'-----BEGIN (?:OPENSSH |RSA |EC |DSA |ENCRYPTED )?PRIVATE KEY-----'),
     re.compile(rb'\$(?:6|y|2[aby])\$[A-Za-z0-9./$]{25,}'),
@@ -55,6 +64,7 @@ def public_path(name):
 def public_content(name, content):
     # Keep release facts in the reviewed documentation. The exporter only
     # removes a link to the private operational history; it invents no status.
+    content = PRIVATE_BLOCK.sub(b'', content)
     if name == 'docs/dashboard.md':
         return content.replace(b'[Projektstatus](projektstatus.txt)', b'Projektstatus')
     return content
@@ -64,6 +74,8 @@ def validate_files(files):
     for name, content in files.items():
         if not public_path(name):
             raise ValueError('Unzulässiger öffentlicher Pfad: ' + name)
+        if PRIVATE_WORDS.search(content):
+            raise ValueError('Privater Übungsinhalt im Export: ' + name)
         if any(pattern.search(content) for pattern in SECRETS):
             # Never echo the matching secret value.
             raise ValueError('Mögliches Geheimnis im Export: ' + name)

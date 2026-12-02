@@ -2,7 +2,7 @@
 
 [Deutsch](linux-diagnose.md)
 
-**2026.11.25** · Practise network diagnostics and troubleshooting on the Linux command line
+**2026.12.02** · Practise network diagnostics and troubleshooting on the Linux command line
 
 Teaching → Fehlersuche im Netz (network troubleshooting; called “Linux-Diagnose” until 2026.11.24) creates exercises on Linux network commands. Faults and command outputs are simulated; generating and exporting never changes a device. Rights, collection, templates and exports work as in [Netzplanung & Routing](aufgabengenerator.en.md). Students can generate exercises with model solutions through their own access but cannot save anything. Worksheets are in German.
 

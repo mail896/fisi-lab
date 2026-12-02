@@ -20,7 +20,7 @@ The actual classroom in one shared view. The shared room diagram represents 16 s
 
 ### IServ and roles
 
-One sign-in with explicit permissions. The landing page opens school authentication through “IServ Login”. The designated administrator manages devices, software, maintenance and backups. Members of the staff group Kollegium can read permitted views, execute all bulk actions and use both teaching areas with their own templates. Accounts with the IServ student role get their own start page and generate exercises with model solutions without saving anything; all administration areas stay hidden and blocked for them. APP logs sign-ins as well as generated and exported tasks for the administrator (90 days).
+One sign-in with explicit permissions. The landing page (“Vom ersten Ping bis zur Abschlussprüfung”) lists students first, then staff and administration, and opens school authentication through “IServ Login”. The designated administrator manages devices, software, maintenance and backups. Members of the staff group Kollegium can read permitted views, execute all bulk actions and use both teaching areas with their own templates. Accounts with the IServ student role get their own start page and generate exercises with model solutions without saving anything; all administration areas stay hidden and blocked for them. APP logs sign-ins as well as generated and exported tasks for the administrator (90 days).
 
 ![Student access with start page](docs/media/student-home.jpg)
 
@@ -127,4 +127,4 @@ Additional desktop and lab-network images show actual LAB clients; they document
 
 ## Version and contact
 
-Documented APP version: **2026.11.25**. 2026 - Marc Schulz · [E-Mail](mailto:marc.schulz@bbs-einbeck.de)
+Documented APP version: **2026.12.02**. 2026 - Marc Schulz · [E-Mail](mailto:marc.schulz@bbs-einbeck.de)

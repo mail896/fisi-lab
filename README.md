@@ -20,7 +20,7 @@ Der echte Raum als gemeinsame Oberfläche. 16 Schülerclients in acht Teams und 
 
 ### IServ und Rollen
 
-Ein Login, klar begrenzte Rechte. Die Einstiegsseite führt über „IServ Login“ zur Schulanmeldung. Das fest zugeordnete Administratorkonto verwaltet Geräte, Software, Wartung und Sicherungen. Mitglieder von Kollegium können die freigegebenen Ansichten lesen, sämtliche Sammelaktionen ausführen und beide Unterrichtsbereiche einschließlich eigener Vorlagen verwenden. Konten mit der IServ-Rolle Schüler erhalten eine eigene Startseite und erzeugen dort Übungen mit Musterlösung, ohne etwas zu speichern; alle Verwaltungsbereiche bleiben für sie ausgeblendet und gesperrt. Anmeldungen sowie erzeugte und exportierte Aufgaben protokolliert die APP für den Administrator (90 Tage).
+Ein Login, klar begrenzte Rechte. Die Einstiegsseite („Vom ersten Ping bis zur Abschlussprüfung“) nennt zuerst die Schülerinnen und Schüler, dann Kollegium und Administration, und führt über „IServ Login“ zur Schulanmeldung. Das fest zugeordnete Administratorkonto verwaltet Geräte, Software, Wartung und Sicherungen. Mitglieder von Kollegium können die freigegebenen Ansichten lesen, sämtliche Sammelaktionen ausführen und beide Unterrichtsbereiche einschließlich eigener Vorlagen verwenden. Konten mit der IServ-Rolle Schüler erhalten eine eigene Startseite und erzeugen dort Übungen mit Musterlösung, ohne etwas zu speichern; alle Verwaltungsbereiche bleiben für sie ausgeblendet und gesperrt. Anmeldungen sowie erzeugte und exportierte Aufgaben protokolliert die APP für den Administrator (90 Tage).
 
 ![Schülerzugang mit Startseite](docs/media/student-home.jpg)
 
@@ -127,4 +127,4 @@ Die zusätzlichen Desktop- und Labornetz-Bilder zeigen reale LAB-Clients; sie do
 
 ## Version und Kontakt
 
-Dokumentierter APP-Stand: **2026.11.25**. 2026 - Marc Schulz · [E-Mail](mailto:marc.schulz@bbs-einbeck.de)
+Dokumentierter APP-Stand: **2026.12.02**. 2026 - Marc Schulz · [E-Mail](mailto:marc.schulz@bbs-einbeck.de)
