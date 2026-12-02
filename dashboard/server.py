@@ -103,8 +103,8 @@ THEME_PICKER = ('<label class="theme-picker">'+icon('<path d="M20 13.1A8 8 0 0 1
 APP_VERSION = '2026.12.02'
 FOOTER = ('<footer class="app-footer"><span class="footer-credit">2026 - Marc Schulz'
           '<a class="mail-icon" href="mailto:marc.schulz@bbs-einbeck.de" aria-label="E-Mail an Marc Schulz" title="E-Mail an Marc Schulz">' + MAIL_ICON + '</a></span>'
-          '<a href="https://github.com/mail896/cisco-lab-ansible" target="_blank" rel="noopener noreferrer">' + GITHUB_ICON + 'GitHub</a>'
-          '<a href="https://mail896.github.io/cisco-lab-ansible/" target="_blank" rel="noopener noreferrer">' + PAGES_ICON + 'Pages</a>'
+          '<a href="https://github.com/mail896/fisi-lab" target="_blank" rel="noopener noreferrer">' + GITHUB_ICON + 'GitHub</a>'
+          '<a href="https://mail896.github.io/fisi-lab/" target="_blank" rel="noopener noreferrer">' + PAGES_ICON + 'Pages</a>'
           '<span class="app-version">Version ' + APP_VERSION + '</span></footer>')
 for page in ('/schuelerclients', '/installationsfolge', '/pilotdeploys',
              '/sammelaktionen', '/backup', '/desktopbilder', '/playbooks', '/wartung', '/anmeldungen', '/repo-software','/unterricht','/aufgaben','/linux-aufgaben','/schuelerstart'):
@@ -270,13 +270,13 @@ class Handler(BaseHTTPRequestHandler):
         local = ('<details><summary>Lokaler Zugang während der Umstellung</summary><p><a href="' + base +
                  '/local">Mit lokalem LAB-Zugang anmelden</a></p></details>') if auth.local_login_enabled else ''
         body = ('<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-                '<title>Anmeldung · CISCO-LAB</title><link rel="icon" type="image/png" href="' + base + '/assets/cisco-lab-icon.png">'
+                '<title>Anmeldung · FISI-LAB</title><link rel="icon" type="image/png" href="' + base + '/assets/cisco-lab-icon.png">'
                 '<script src="'+base+THEME_SCRIPT+'"></script>'
                 '<link rel="stylesheet" href="' + base + AUTH_STYLESHEET + '">'
                 '<link rel="stylesheet" href="'+base+THEME_STYLESHEET+'"></head><body><div class="landing"><header class="brand">'
                 '<img src="' + base + '/assets/cisco-lab.svg" width="48" height="48" alt="">'
-                '<span>CISCO-LAB<small>BBS Einbeck</small></span>'+THEME_PICKER+'</header><main>'
-                '<section class="intro" aria-labelledby="welcome-title"><p class="eyebrow">Das CISCO-LAB der BBS Einbeck</p>'
+                '<span>FISI-LAB<small>BBS Einbeck</small></span>'+THEME_PICKER+'</header><main>'
+                '<section class="intro" aria-labelledby="welcome-title"><p class="eyebrow">Das FISI-LAB der BBS Einbeck</p>'
                 '<h1 id="welcome-title">Vom ersten Ping<br>bis zur Abschlussprüfung.</h1>'
                 '<p class="lead">Übungen, Fehlersuche und Prüfungstrainer, dazu die Technik des LAB an einem Ort.</p>'
                 '<div class="access-notes"><div><span class="access-dot student-dot"></span><h2>Für Schülerinnen und Schüler</h2>'
@@ -371,7 +371,7 @@ class Handler(BaseHTTPRequestHandler):
     def _headers(self, status, kind, length=None, *, cache_control='no-store', headers=()):
         self.send_response(status)
         if status == 401 and (not getattr(self.server, 'auth', None) or getattr(self, 'basic_challenge', False)):
-            self.send_header('WWW-Authenticate', 'Basic realm="CISCO-LAB lokal", charset="UTF-8"')
+            self.send_header('WWW-Authenticate', 'Basic realm="FISI-LAB lokal", charset="UTF-8"')
         self.send_header('Content-Type', kind)
         if length is not None:
             self.send_header('Content-Length', str(length))
@@ -628,7 +628,7 @@ class Handler(BaseHTTPRequestHandler):
             started = False
             try:
                 with self.server.backups.download(self.path.removeprefix('/api/backup/download/')) as (run, archive_source):
-                    name = run['file'].removesuffix('.tar.gz.gpg')+'.zip'
+                    name = run['file'].replace('CISCO-LAB-APP-Konfiguration-', 'FISI-LAB-APP-Konfiguration-', 1).removesuffix('.tar.gz.gpg')+'.zip'
                     self.close_connection = True
                     self._headers(200, 'application/zip', headers=[('Content-Disposition', f'attachment; filename="{name}"'),
                                                                   ('Connection', 'close')])
@@ -927,7 +927,7 @@ def main():
     parser.add_argument('--port', type=int, default=8765)
     parser.add_argument('--https-host', help='DNS-Name des lokalen HTTPS-Reverse-Proxys')
     parser.add_argument('--state-dir', type=Path, required=True)
-    parser.add_argument('--base-path', default='', help='Öffentlicher URL-Prefix, z.B. /cisco-lab')
+    parser.add_argument('--base-path', default='', help='Öffentlicher URL-Prefix, z.B. /fisi-lab')
     parser.add_argument('--backup-profile', choices=('teacher', 'apps'), default='teacher')
     args = parser.parse_args()
     if args.base_path and not re.fullmatch(r'/[a-z0-9]+(?:-[a-z0-9]+)*', args.base_path):
@@ -944,7 +944,7 @@ def main():
         parser.error('Zustandsverzeichnis muss ausschließlich dem Dienstkonto gehören.')
     password = state_dir / 'passwort'
     oidc_path = ROOT / 'local-private/oidc.json'
-    auth = Auth(state_dir / 'auth', oidc_configuration(oidc_path)) if args.backup_profile == 'apps' and oidc_path.exists() else None
+    auth = Auth(state_dir / 'auth', oidc_configuration(oidc_path, args.https_host, args.base_path)) if args.backup_profile == 'apps' and oidc_path.exists() else None
     dashboard = Dashboard(args.report.expanduser(), args.lab08b_known_hosts,
                           state_dir / 'client-report-revision')
     with (state_dir / 'server.lock').open('a') as lock:

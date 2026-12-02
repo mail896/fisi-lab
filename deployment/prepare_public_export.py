@@ -34,8 +34,9 @@ LOCAL_ONLY_DEPLOYMENT.add('tests/test_teacher_system_backup.py')
 # Der private Übungsbereich bleibt grundsätzlich vom öffentlichen Export ausgeschlossen.
 # Die Begriffe werden zusammengesetzt, damit dieses Skript sich nicht selbst als Fund meldet.
 _NAME = b'pruefungs' + b'trainer'
-LOCAL_ONLY_DEPLOYMENT.update({'dashboard/' + _NAME.decode() + suffix for suffix in ('.js', '.css', '_start.js', '_lernstand.py', '_feedback.py', '_zugang.py', '_hinweis.py', '_zustimmungen.py', '_nutzung.py')})
+LOCAL_ONLY_DEPLOYMENT.update({'dashboard/' + _NAME.decode() + suffix for suffix in ('.js', '.css', '_start.js', '_lernstand.py', '_feedback.py', '_mail.py', '_zugang.py', '_hinweis.py', '_zustimmungen.py', '_nutzung.py', '_zugriffe.py', '_specs.js', '_specs.py')})
 LOCAL_ONLY_DEPLOYMENT.add('tests/test_' + _NAME.decode() + '.py')
+LOCAL_ONLY_DEPLOYMENT.add('tests/test_' + _NAME.decode() + '_mail.py')
 PRIVATE_BLOCK = re.compile(rb'(?ms)^[^\n]*priv' + rb'at:' + _NAME + rb':anfang[^\n]*\n.*?^[^\n]*priv' + rb'at:' + _NAME + rb':ende[^\n]*\n')
 # Seit 30.11.2026 ist das sichtbare Wort mit Umlaut öffentlich erlaubt; Codebezüge (ASCII-Name, Marker)
 # und die Kammer-Abkürzung bleiben gesperrt.
@@ -102,16 +103,19 @@ def validate_files(files):
                 raise ValueError('Fehlender lokaler Dokumentationslink: ' + name + ' -> ' + link)
 
 
-def prepare(destination, *, acceptance='not_evaluated'):
+def prepare(destination=None, *, acceptance='not_evaluated', check_only=False):
     if acceptance not in ('not_evaluated', 'pending', 'accepted'):
         raise ValueError('Ungültiger Freigabestatus für den öffentlichen Export.')
-    if not destination.is_absolute(): destination = ROOT / destination
-    allowed = ROOT / '.checks/public-export'
-    destination = destination.resolve()
-    if not destination.is_relative_to(allowed.resolve()) or destination == allowed.resolve():
-        raise ValueError('Export nur in einem neuen Unterordner von .checks/public-export ablegen.')
-    if destination.exists():
-        raise ValueError('Exportziel existiert bereits; vorhandene Ergebnisse bleiben erhalten.')
+    if not check_only:
+        if destination is None:
+            raise ValueError('Exportziel fehlt.')
+        if not destination.is_absolute(): destination = ROOT / destination
+        allowed = ROOT / '.checks/public-export'
+        destination = destination.resolve()
+        if not destination.is_relative_to(allowed.resolve()) or destination == allowed.resolve():
+            raise ValueError('Export nur in einem neuen Unterordner von .checks/public-export ablegen.')
+        if destination.exists():
+            raise ValueError('Exportziel existiert bereits; vorhandene Ergebnisse bleiben erhalten.')
     names = subprocess.check_output(['git', 'ls-files', '-z'], cwd=ROOT).decode().split('\0')
     files = {}
     profile = load_profile(ROOT)
@@ -123,6 +127,10 @@ def prepare(destination, *, acceptance='not_evaluated'):
         files[name] = sanitize(name, public_content(name, source.read_bytes()), profile)
     validate_files(files)
     validate_profile(files, profile)
+    if check_only:
+        print(f'Öffentlicher Quellstand geprüft: {len(files)} Dateien; private Pfade, Geheimnis-Muster und Dokumentationslinks kontrolliert.')
+        print('Kein Export geschrieben und nichts veröffentlicht.')
+        return None
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     dirty = bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT))
     manifest = dict(source_revision=revision, source_modified=dirty, published=False,
@@ -147,8 +155,9 @@ def prepare(destination, *, acceptance='not_evaluated'):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--destination', type=Path, required=True)
+    parser.add_argument('--destination', type=Path)
+    parser.add_argument('--check-only', action='store_true', help='Öffentlichen Quellstand prüfen, ohne Dateien zu schreiben')
     parser.add_argument('--acceptance', choices=('not_evaluated','pending','accepted'), default='not_evaluated',
                         help='Explizit geprüfter Praxisstatus; standardmäßig keine Behauptung zur Abnahme')
     args=parser.parse_args()
-    prepare(args.destination, acceptance=args.acceptance)
+    prepare(args.destination, acceptance=args.acceptance, check_only=args.check_only)

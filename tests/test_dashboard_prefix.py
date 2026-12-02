@@ -32,19 +32,21 @@ class PrefixTests(unittest.TestCase):
             handler._authorized.assert_not_called()
 
     def test_html_links_and_assets_remain_under_prefix(self):
-        handler = self.handler('/cisco-lab/schuelerclients')
-        handler.do_GET()
-        status, body, kind = handler._send.call_args.args
-        self.assertEqual(status, 200)
-        self.assertIn(b'data-base-path="/cisco-lab"', body)
-        self.assertIn(b'href="/cisco-lab/schuelerclients"', body)
-        self.assertIn(b'src="/cisco-lab/app.js"', body)
-        self.assertNotIn(b'__BASE_PATH__', body)
-        self.assertIn('text/html', kind)
-        self.assertIn(('/cisco-lab'+THEME_SCRIPT).encode(),body)
-        self.assertIn(('/cisco-lab'+THEME_STYLESHEET).encode(),body)
-        self.assertNotIn(b'__THEME_',body)
-        self.assertLess(body.index(THEME_SCRIPT.encode()),body.index(b'/app.css'))
+        for base in ('/cisco-lab', '/fisi-lab'):
+            with self.subTest(base=base):
+                handler = self.handler(base + '/schuelerclients', base=base)
+                handler.do_GET()
+                status, body, kind = handler._send.call_args.args
+                self.assertEqual(status, 200)
+                self.assertIn(('data-base-path="'+base+'"').encode(), body)
+                self.assertIn(('href="'+base+'/schuelerclients"').encode(), body)
+                self.assertIn(('src="'+base+'/app.js"').encode(), body)
+                self.assertNotIn(b'__BASE_PATH__', body)
+                self.assertIn('text/html', kind)
+                self.assertIn((base+THEME_SCRIPT).encode(),body)
+                self.assertIn((base+THEME_STYLESHEET).encode(),body)
+                self.assertNotIn(b'__THEME_',body)
+                self.assertLess(body.index(THEME_SCRIPT.encode()),body.index(b'/app.css'))
 
     def test_content_addressed_theme_assets_are_public_cacheable_and_fixed(self):
         for path,(name,kind) in PUBLIC_THEME_ASSETS.items():

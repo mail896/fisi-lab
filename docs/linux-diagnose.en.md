@@ -1,4 +1,4 @@
-# CISCO-LAB · Network troubleshooting
+# FISI-LAB · Network troubleshooting
 
 [Deutsch](linux-diagnose.md)
 

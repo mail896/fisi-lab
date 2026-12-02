@@ -1,4 +1,4 @@
-# CISCO-LAB · User guide and workflows
+# FISI-LAB · User guide and workflows
 
 **English** · [Deutsch](dashboard.md)
 
@@ -252,4 +252,4 @@ Screenshots show the running German application in a controlled administrative v
 
 Visible timestamps and device states are snapshots, not guarantees of future reachability. Teachers may also generate and export exercises and manage their own templates and collection entries. Other administrative write actions remain restricted.
 
-[README](../README.en.md) · [Pages](https://mail896.github.io/cisco-lab-ansible/en.html)
+[README](../README.en.md) · [Pages](https://mail896.github.io/fisi-lab/en.html)

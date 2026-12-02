@@ -1,6 +1,6 @@
-# CISCO-LAB · Network planning & routing
+# FISI-LAB · Network planning & routing
 
-[Deutsch](aufgabengenerator.md) · [Pages](https://mail896.github.io/cisco-lab-ansible/en.html#exercises)
+[Deutsch](aufgabengenerator.md) · [Pages](https://mail896.github.io/fisi-lab/en.html#exercises)
 
 **2026.12.02** · Prepare, edit and export routing exercises
 
@@ -52,7 +52,7 @@ Accounts with the IServ student role only see their own start page and the two t
 
 ### Student worksheet and worked solution
 
-The student PDF contains network addresses and blank address/routing tables; students must determine host assignments themselves. It also includes tasks, editable reset instructions, a diagnosis log and optional Wireshark analysis. Team names appear prominently in green and the date is added automatically. Every page carries the BBS logo, CISCO-Lab, Marc Schulz and its page number. The worked solution contains complete interface addresses, routes and solution notes.
+The student PDF contains network addresses and blank address/routing tables; students must determine host assignments themselves. It also includes tasks, editable reset instructions, a diagnosis log and optional Wireshark analysis. Team names appear prominently in green and the date is added automatically. Every page carries the BBS logo, FISI-LAB, Marc Schulz and its page number. The worked solution contains complete interface addresses, routes and solution notes.
 
 ### Storage and limits
 

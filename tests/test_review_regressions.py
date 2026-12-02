@@ -54,7 +54,7 @@ class RequestTimeoutTests(unittest.TestCase):
             root=Path(temporary)
             password=root/'password';password.write_text('fixture');password.chmod(0o600)
             lock=threading.Lock()
-            with ThreadingHTTPServer(('127.0.0.1',0),FastTimeoutHandler) as server:
+            with ThreadingHTTPServer(('127.0.0.1',9701),FastTimeoutHandler) as server:
                 server.base_path='/cisco-lab';server.https_host=None
                 server.password_path=password;server.auth=None
                 server.deployments=SimpleNamespace(lock=lock)

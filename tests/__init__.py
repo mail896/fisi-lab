@@ -1,1 +1,1 @@
-"""Offline regression tests for CISCO-LAB."""
+"""Offline regression tests for FISI-LAB."""

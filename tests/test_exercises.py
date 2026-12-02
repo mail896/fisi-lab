@@ -388,6 +388,7 @@ class OutputTests(unittest.TestCase):
                                    '-dFirstPage='+str(number),'-dLastPage='+str(number),'-sOutputFile=-','-'],
                                   input=data,capture_output=True,check=True).stdout.decode()
         first=page(1);self.assertIn('Mia & Jonas',first);self.assertIn('Datum: 11.11.2026',first)
+        self.assertIn('FISI-LAB', first);self.assertNotIn('CISCO-LAB', first)
         self.assertNotIn('Name / Team:',first);self.assertNotIn('____',first)
         found=False
         for number in (2,3,4):

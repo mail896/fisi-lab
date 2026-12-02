@@ -60,7 +60,7 @@ for (const page of pages) page.hidden = page.dataset.page !== currentPage;
 for (const view of views) {
   if (view.getAttribute('href') === basePath + currentPage) {
     view.setAttribute('aria-current', 'page');
-    document.title = view.textContent.trim() + ' · CISCO-LAB';
+    document.title = view.textContent.trim() + ' · FISI-LAB';
     if (view.closest('details')) view.closest('details').open = true;
   }
 }
@@ -898,8 +898,11 @@ function renderBackupCleanup(job) {
 }
 function backupDownloadLink(link, run) {
   link.href = basePath + '/api/backup/download/' + encodeURIComponent(run.id);
-  link.download = (run.file || 'CISCO-LAB-Sicherung.tar.gz.gpg').replace(/\.tar\.gz\.gpg$/, '.zip'); link.dataset.adminOnly = '';
+  link.download = backupDisplayFile(run.file || 'FISI-LAB-Sicherung.tar.gz.gpg').replace(/\.tar\.gz\.gpg$/, '.zip'); link.dataset.adminOnly = '';
   link.addEventListener('click', event => { if (labRole !== 'admin' || backupBusy) event.preventDefault(); });
+}
+function backupDisplayFile(name) {
+  return String(name || '').replace(/^CISCO-LAB-APP-Konfiguration-/, 'FISI-LAB-APP-Konfiguration-');
 }
 function renderBackupLocations(data) {
   el('backup-local-label').textContent = backupMode === 'apps' ? 'APP' : 'Teacher';
@@ -916,7 +919,7 @@ function renderLatestBackup(run) {
   el('backup-latest-state').className = 'badge ' + color;
   el('backup-latest-state').textContent = label;
   el('backup-latest-time').textContent = run ? backupDate(run.started) : 'Noch kein Sicherungslauf';
-  el('backup-latest-file').textContent = run ? [run.file, backupSize(run.size)].filter(Boolean).join(' · ') : '';
+  el('backup-latest-file').textContent = run ? [backupDisplayFile(run.file), backupSize(run.size)].filter(Boolean).join(' · ') : '';
   el('backup-latest-checks').replaceChildren(...(run ? backupChecks(run) : []));
   el('backup-latest-confirmed').hidden = !run?.confirmed_good_at;
   el('backup-latest-confirmed').textContent = run?.confirmed_good_at ? 'Als funktionierend bestätigt · ' + backupDate(run.confirmed_good_at) : '';
@@ -934,7 +937,7 @@ function renderBackupRun(run) {
   if (size) { const span = document.createElement('span'); span.className = 'backup-run-size'; span.textContent = size; summary.append(span); }
   const body = document.createElement('div'); body.className = 'backup-run-detail';
   const file = document.createElement('p'); file.className = 'backup-filename';
-  file.textContent = run.file || 'Noch kein Archiv gespeichert.';
+  file.textContent = run.file ? backupDisplayFile(run.file) : 'Noch kein Archiv gespeichert.';
   const checks = document.createElement('ul'); checks.className = 'backup-checks'; checks.append(...backupChecks(run));
   const scope = document.createElement('p'); scope.className = 'field-hint';
   scope.textContent = run.lab_system_copy ? 'LAB-Dienste und Webroute enthalten.'
@@ -991,7 +994,7 @@ async function loadBackups() {
       if (run?.download_available) {
         const link = el('backup-download-ready'); link.hidden = false;
         link.href = basePath + '/api/backup/download/' + encodeURIComponent(run.id);
-        link.download = (run.file || 'CISCO-LAB-Sicherung.tar.gz.gpg').replace(/\.tar\.gz\.gpg$/, '.zip');
+        link.download = backupDisplayFile(run.file || 'FISI-LAB-Sicherung.tar.gz.gpg').replace(/\.tar\.gz\.gpg$/, '.zip');
         link.click(); backupDownloadRun = null;
         el('backup-status').textContent = 'ZIP-Download angefordert. Bei Bedarf kannst du ihn hier erneut starten.';
       } else if (run && ['failed', 'interrupted'].includes(run.status)) {

@@ -9,10 +9,10 @@
     files:
     - dest: /usr/share/plasma/look-and-feel/de.bbs-einbeck.cisco-lab/metadata.json
       mode: '0644'
-      content: '{{ {''KPlugin'': {''Id'': ''de.bbs-einbeck.cisco-lab'', ''Name'': ''CISCO-LAB''}} | to_nice_json }}'
+      content: '{{ {''KPlugin'': {''Id'': ''de.bbs-einbeck.cisco-lab'', ''Name'': ''FISI-LAB''}} | to_nice_json }}'
     - dest: /usr/share/wallpapers/CiscoLab/metadata.json
       mode: '0644'
-      content: '{{ {''KPlugin'': {''Id'': ''CiscoLab'', ''Name'': ''CISCO-LAB''}} | to_nice_json }}'
+      content: '{{ {''KPlugin'': {''Id'': ''CiscoLab'', ''Name'': ''FISI-LAB''}} | to_nice_json }}'
     - dest: /usr/share/plasma/look-and-feel/de.bbs-einbeck.cisco-lab/contents/defaults
       mode: '0644'
       content: |

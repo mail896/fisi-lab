@@ -1,13 +1,19 @@
 """Start and wait for one authenticated LAB-only APP backup over loopback."""
 import http.client
 import json
+import os
 from pathlib import Path
+import re
 import sys
 import time
 
 from dashboard.service_access import authorization
 
 HOST = '127.0.0.1:8765'
+BASE_PATH = os.environ.get('LAB_BASE_PATH', '/fisi-lab')
+if not re.fullmatch(r'/[a-z0-9]+(?:-[a-z0-9]+)*', BASE_PATH):
+    raise ValueError('LAB_BASE_PATH muss ein einfacher absoluter URL-Prefix sein.')
+STATE = Path('/var/lib/cisco-lab/.local/state/cisco-lab-dashboard')
 
 
 def request(method, path, credential, payload=None):
@@ -18,7 +24,7 @@ def request(method, path, credential, payload=None):
         body = json.dumps(payload).encode()
         headers.update({'Content-Type': 'application/json', 'Origin': 'http://' + HOST})
     try:
-        connection.request(method, '/cisco-lab' + path, body=body, headers=headers)
+        connection.request(method, BASE_PATH + path, body=body, headers=headers)
         response = connection.getresponse()
         data = json.loads(response.read())
         if response.status not in (200, 202):
@@ -29,7 +35,7 @@ def request(method, path, credential, payload=None):
 
 
 def main():
-    credential = authorization(PASSWORD.parent)
+    credential = authorization(STATE)
     run = request('POST', '/api/backup/start', credential,
                   {'targets': ['apps', 'mac']})
     run_id = run['id']
@@ -54,7 +60,7 @@ def main():
 
 if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[1] == '--confirm':
-        credential = authorization(PASSWORD.parent)
+        credential = authorization(STATE)
         confirmed = request('POST', '/api/backup/confirm', credential,
                             {'run_id': sys.argv[2], 'confirmed': True})
         print('LAB-Sicherung als funktionierend bestätigt: ' + confirmed['id'])

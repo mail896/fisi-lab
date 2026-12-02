@@ -23,7 +23,6 @@ import uuid
 from dashboard.admission import read_settings, write_private
 
 ISSUER = 'https://school.example.org'
-CALLBACK = 'https://lab-app.example.org/cisco-lab/oidc/callback'
 BASE_SCOPES = 'openid profile email iserv:uuid iserv:groups'
 # Roles arrive in their own claim; IServ names the pupil role "student".
 SCOPES = BASE_SCOPES + ' iserv:roles'
@@ -45,7 +44,7 @@ class Denied(AuthError):
     def __init__(self, user=None, message=None):
         self.user = user
         account = (user.get('name') or user['account']) + ' (' + user['account'] + ')' if user else 'dieses IServ-Konto'
-        super().__init__(message or ('Kein Zugang für ' + account + '. CISCO-LAB ist nur für das Kollegium und für Konten mit der IServ-Rolle „Schüler“ freigeschaltet. Bitte mit einem berechtigten IServ-Konto anmelden.'), 403)
+        super().__init__(message or ('Kein Zugang für ' + account + '. FISI-LAB ist nur für das Kollegium und für Konten mit der IServ-Rolle „Schüler“ freigeschaltet. Bitte mit einem berechtigten IServ-Konto anmelden.'), 403)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -155,12 +154,19 @@ def identity(info, settings):
     return result
 
 
-def configuration(path):
+def callback_url(https_host, base_path):
+    if not https_host or not base_path:
+        raise ValueError('OIDC benötigt HTTPS-Host und URL-Prefix.')
+    return f'https://{https_host}{base_path}/oidc/callback'
+
+
+def configuration(path, https_host, base_path):
     value = read_settings(path)
     expected = {'version', 'issuer', 'redirect_uri', 'client_id', 'client_secret', 'admin_account',
                 'admin_uuid', 'reader_group', 'local_login_enabled'}
     if (set(value) != expected or value['version'] != 1 or value['issuer'] != ISSUER
-            or value['redirect_uri'] != CALLBACK or value['admin_account'] != 'lab.admin'
+            or value['redirect_uri'] != callback_url(https_host, base_path)
+            or value['admin_account'] != 'lab.admin'
             or value['reader_group'] != 'Kollegium' or type(value['local_login_enabled']) is not bool
             or any(not isinstance(value[key], str) or not 1 <= len(value[key]) <= 256
                    or any(char in value[key] for char in '\r\n\0') for key in ('client_id', 'client_secret'))):
@@ -227,7 +233,7 @@ class Provider:
     def begin(self, transaction):
         data = self.metadata()
         challenge = base64.urlsafe_b64encode(hashlib.sha256(transaction['verifier'].encode()).digest()).decode().rstrip('=')
-        query = dict(client_id=self.settings['client_id'], redirect_uri=CALLBACK, scope=self.scopes,
+        query = dict(client_id=self.settings['client_id'], redirect_uri=self.settings['redirect_uri'], scope=self.scopes,
                      response_type='code', state=transaction['state'], nonce=transaction['nonce'],
                      code_challenge=challenge, code_challenge_method='S256')
         separator = '&' if '?' in data['authorization_endpoint'] else '?'
@@ -259,7 +265,7 @@ class Provider:
         import jwt
         data = self.metadata()
         tokens = self.fetch(data['token_endpoint'], data=dict(
-            grant_type='authorization_code', code=code, redirect_uri=CALLBACK,
+            grant_type='authorization_code', code=code, redirect_uri=self.settings['redirect_uri'],
             client_id=self.settings['client_id'], client_secret=self.settings['client_secret'],
             code_verifier=transaction['verifier']))
         token, access = tokens.get('id_token'), tokens.get('access_token')
@@ -374,7 +380,7 @@ class Auth:
                 raise AuthError('IServ hat die Rollenabfrage abgelehnt. Bitte die Anmeldung über „IServ Login“ neu starten.')
             if values['error'][0] == 'access_denied':
                 self.audit.append('denied', 'provider_denied')
-                raise Denied(message='IServ hat den Zugang nicht freigegeben oder die Anmeldung wurde abgebrochen. CISCO-LAB ist für Kollegium und Schüler vorgesehen. IServ hat dabei keinen Kontonamen an die LAB-Verwaltung übermittelt.')
+                raise Denied(message='IServ hat den Zugang nicht freigegeben oder die Anmeldung wurde abgebrochen. FISI-LAB ist für Kollegium und Schüler vorgesehen. IServ hat dabei keinen Kontonamen an die LAB-Verwaltung übermittelt.')
             self.audit.append('failed', 'verification_failed')
             raise AuthError()
         code = values.get('code', [''])[0]

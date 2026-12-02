@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 DEVICE_NAME = re.compile(r'tty(?:USB|ACM)\d+\Z')
-TITLE = 'CISCO-LAB Konsole'
+TITLE = 'FISI-LAB Konsole'
 
 
 class ConsoleError(Exception):

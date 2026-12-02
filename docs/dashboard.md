@@ -1,4 +1,4 @@
-# CISCO-LAB · Bedienung und Workflows
+# FISI-LAB · Bedienung und Workflows
 
 **Deutsch** · [English](dashboard.en.md)
 
@@ -252,4 +252,4 @@ Die Screenshots zeigen die laufende deutsche Oberfläche in einer kontrollierten
 
 Die sichtbaren Zeitpunkte und Gerätezustände sind Momentaufnahmen. Sie garantieren keine spätere Erreichbarkeit. Lehrkräfte dürfen zusätzlich Aufgaben erzeugen, exportieren und eigene Vorlagen und Sammlungsstände verwalten. Andere administrative Schreibfunktionen bleiben gesperrt.
 
-[README](../README.md) · [Pages](https://mail896.github.io/cisco-lab-ansible/)
+[README](../README.md) · [Pages](https://mail896.github.io/fisi-lab/)

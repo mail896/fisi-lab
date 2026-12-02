@@ -1,4 +1,6 @@
-# CISCO-LAB
+# FISI-LAB
+
+Das Projekt hieß früher CISCO-LAB.
 
 **Deutsch** · [English](README.en.md)
 
@@ -8,7 +10,7 @@ Eine zentrale Weboberfläche für ein Debian-/KDE-Netzwerklabor mit IServ: Gerä
 
 Im Raum stehen 16 Schüler-PCs in acht Zweierteams sowie ein Teacher-PC. Die interne Netzwerkkarte verbindet jeden Client mit dem Schulnetz; ein USB-Ethernet-Adapter führt ausschließlich ins Übungsnetz mit echten Switches und Routern. Die APP-Verwaltung läuft als eigener Dienst auf einem separaten Server.
 
-[Pages](https://mail896.github.io/cisco-lab-ansible/) · [Bedienung und Workflows](docs/dashboard.md) · [Paketwartung](docs/wartung-vorschau.md)
+[Pages](https://mail896.github.io/fisi-lab/) · [Bedienung und Workflows](docs/dashboard.md) · [Paketwartung](docs/wartung-vorschau.md)
 
 ![Funktionsübersicht](docs/media/dashboard-overview.jpg)
 

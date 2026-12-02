@@ -21,7 +21,7 @@ from PyQt5.QtCore import QTimer,Qt
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import QApplication,QDialog,QVBoxLayout,QLabel,QProgressBar,QPlainTextEdit,QPushButton
 app=QApplication(sys.argv)
-window=QDialog();window.setWindowTitle('CISCO-LAB · Softwareinstallation')
+window=QDialog();window.setWindowTitle('FISI-LAB · Softwareinstallation')
 window.setWindowIcon(QIcon.fromTheme('system-software-install'));window.resize(560,280)
 layout=QVBoxLayout(window)
 title=QLabel('Software wird installiert');title.setStyleSheet('font-size:18px;font-weight:600;color:#234a37')

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="cisco-lab-csrf" content="__CSRF__">
-  <title>CISCO-LAB · Verwaltung</title>
+  <title>FISI-LAB · Verwaltung</title>
   <link rel="icon" type="image/png" sizes="64x64" href="__BASE_PATH__/assets/cisco-lab-icon.png">
   <script src="__BASE_PATH____THEME_SCRIPT__"></script>
   <link rel="stylesheet" href="__BASE_PATH__/app.css">
@@ -25,7 +25,7 @@
 </head>
 <body>
   <aside class="sidebar">
-    <a class="brand" id="lab-home" href="__BASE_PATH__/" title="Übersicht öffnen und aktualisieren"><img class="brand-mark" src="__BASE_PATH__/assets/cisco-lab.svg" alt="" width="40" height="40"><span>CISCO-LAB<small>BBS Einbeck</small></span></a>
+    <a class="brand" id="lab-home" href="__BASE_PATH__/" title="Übersicht öffnen und aktualisieren"><img class="brand-mark" src="__BASE_PATH__/assets/cisco-lab.svg" alt="" width="40" height="40"><span>FISI-LAB<small>BBS Einbeck</small></span></a>
     <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="lab-navigation"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menü</span></button>
     <nav id="lab-navigation" aria-label="Bereiche">
       <a data-student href="__BASE_PATH__/"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Übersicht</span></a>
@@ -79,7 +79,7 @@
       <div id="overview-devices" class="device-grid"></div></article>
     </section>
     <section id="student-home" data-page="/" aria-label="Willkommen">
-      <header class="overview-header"><div><p class="eyebrow">Willkommen im CISCO-LAB</p><h1>Üben, wann Sie wollen.</h1><p class="muted">Hier finden Sie Übungsaufgaben für den Netzwerkunterricht.</p></div></header>
+      <header class="overview-header"><div><p class="eyebrow">Willkommen im FISI-LAB</p><h1>Üben, wann Sie wollen.</h1><p class="muted">Hier finden Sie Übungsaufgaben für den Netzwerkunterricht.</p></div></header>
       <section class="student-home-block" aria-labelledby="student-generators-title">
       <div class="student-block-heading"><p class="eyebrow">Unterricht · Generatoren</p><h2 id="student-generators-title">Aufgaben erzeugen</h2><p>Erstellen Sie neue Übungsaufgaben mit Musterlösung zur Selbstkontrolle.</p></div>
       <div class="student-cards">
@@ -94,7 +94,7 @@
       <section class="student-home-block" aria-labelledby="student-good-title">
       <div class="student-block-heading"><p class="eyebrow">Portal · Allgemein</p><h2 id="student-good-title">Gut zu wissen</h2></div>
       <div class="student-info-grid">
-        <article class="panel tint-blue"><p class="eyebrow">Schülerzugang</p><h3>Was hier ausgeblendet ist</h3><p>Das Portal verwaltet für die Lehrkräfte auch die LAB-Rechner: Wartung, Software, Neuinstallation, Sammelaktionen und Sicherungen. Diese Bereiche sind im Schülerzugang ausgeblendet.</p><p>Was das Portal insgesamt kann, zeigt die <a href="https://mail896.github.io/cisco-lab-ansible/" target="_blank" rel="noopener noreferrer">Projektseite</a> mit Beschreibung und Bildern.</p></article>
+        <article class="panel tint-blue"><p class="eyebrow">Schülerzugang</p><h3>Was hier ausgeblendet ist</h3><p>Das Portal verwaltet für die Lehrkräfte auch die LAB-Rechner: Wartung, Software, Neuinstallation, Sammelaktionen und Sicherungen. Diese Bereiche sind im Schülerzugang ausgeblendet.</p><p>Was das Portal insgesamt kann, zeigt die <a href="https://mail896.github.io/fisi-lab/" target="_blank" rel="noopener noreferrer">Projektseite</a> mit Beschreibung und Bildern.</p></article>
         <article class="panel"><p class="eyebrow">Schülerzugang · Datenschutz</p><h3>Aktivitäten im Portal</h3><p>Anmeldungen sowie erzeugte und heruntergeladene Aufgaben werden mit Ihrem Namen 90 Tage protokolliert. Einsehen kann das nur die LAB-Administration.</p></article>
       </div>
       </section>
@@ -450,7 +450,7 @@
         </form>
         <p id="appearance-status" class="setup-status" role="status"></p>
         <form id="appearance-upload-form" data-admin-only class="appearance-upload"><div><strong>Neue Bilder hinzufügen</strong><p class="field-hint">PNG oder JPEG · bis 48 MiB und 24 Megapixel je Bild. Mehrere Dateien sind möglich.</p><label class="sr-only" for="appearance-upload-files">Bilder zum Hochladen auswählen</label><input id="appearance-upload-files" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple disabled></div><button id="appearance-upload-start" class="pager-button" type="submit" disabled>Bilder hochladen</button></form><p id="appearance-upload-status" class="setup-status" role="status"></p>
-        <div class="appearance-library"><span id="appearance-library-count">Bilderordner wird gelesen …</span><span>Vorhandene Dateien werden beim Hochladen nicht überschrieben.</span><code id="appearance-folder">~/Bilder/CISCO-LAB</code></div>
+        <div class="appearance-library"><span id="appearance-library-count">Bilderordner wird gelesen …</span><span>Vorhandene Dateien werden beim Hochladen nicht überschrieben.</span><code id="appearance-folder">~/Bilder/FISI-LAB</code></div>
       </article>
       <div class="appearance-next">
         <article class="panel appearance-pilot"><p class="eyebrow">02 · Pilotabnahme</p><h2>Erst am Pilotrechner ansehen</h2><p class="muted">Den gespeicherten Bildstand auf LAB-08A oder LAB-08B installieren und Desktop, Sperre und Anmeldung vor Ort prüfen.</p><p id="appearance-pilot-status" class="field-hint">Die Abnahme gilt genau für den gespeicherten Bildstand.</p><a id="appearance-pilot-link" class="text-link" href="__BASE_PATH__/pilotdeploys#appearance">Zum Bilder-Pilot <span aria-hidden="true">→</span></a></article>

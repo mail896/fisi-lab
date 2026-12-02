@@ -1,4 +1,6 @@
-# CISCO-LAB
+# FISI-LAB
+
+The project was formerly called CISCO-LAB.
 
 **English** · [Deutsch](README.md)
 
@@ -8,7 +10,7 @@ A central web application for a Debian/KDE networking classroom with IServ: enro
 
 The classroom contains 16 student PCs in eight two-person teams and a teacher PC. Each client's internal NIC connects to the school network; a USB Ethernet adapter connects to the separate training network with real switches and routers. The APP console runs as its own service on a separate server.
 
-[Pages](https://mail896.github.io/cisco-lab-ansible/en.html) · [User guide and workflows](docs/dashboard.en.md) · [Package maintenance](docs/wartung-vorschau.en.md)
+[Pages](https://mail896.github.io/fisi-lab/en.html) · [User guide and workflows](docs/dashboard.en.md) · [Package maintenance](docs/wartung-vorschau.en.md)
 
 ![Features](docs/media/dashboard-overview.jpg)
 

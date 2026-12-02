@@ -590,7 +590,7 @@ class Backups:
                     manifest = Path(restore_directory.name)/'restore-manifest.json'
                     manifest.write_text(json.dumps(dict(format=1, created=run['started'], run_id=run['id'],
                         targets=targets, operating_system=platform.freedesktop_os_release(), architecture=platform.machine(),
-                        python=platform.python_version(), repository='https://github.com/mail896/cisco-lab-ansible',
+                        python=platform.python_version(), repository='https://github.com/mail896/fisi-lab',
                         code='/opt/cisco-lab', home=str(HOME), state=str(self.state_dir), account='cisco-lab',
                         system_files=list(map(str, APPS_SYSTEM_SOURCES)),
                         prerequisites=['python3','python3-venv','python3-pip','openssh-client','gnupg','tar','apache2','ca-certificates','git'],

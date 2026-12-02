@@ -1,7 +1,9 @@
 """Small read-only APP smoke check, with image conversion only in private scratch."""
 import http.client
 import json
+import os
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 import time
 from unittest.mock import patch
@@ -13,6 +15,9 @@ from dashboard.service_access import authorization
 
 
 def main():
+    base_path = os.environ.get('LAB_BASE_PATH', '/fisi-lab')
+    if not re.fullmatch(r'/[a-z0-9]+(?:-[a-z0-9]+)*', base_path):
+        raise ValueError('LAB_BASE_PATH muss ein einfacher absoluter URL-Prefix sein.')
     credential = authorization(Path('/var/lib/cisco-lab/.local/state/cisco-lab-dashboard'))
 
     def request(path, *, payload=None, authenticated=True, origin=None, expected=200):
@@ -42,14 +47,14 @@ def main():
     for path in ('/', '/installationsfolge', '/wartung', '/backup', '/desktopbilder',
                  '/app.js', '/catalog.js', '/api/state', '/api/fresh', '/api/maintenance-hosts',
                  '/api/maintenance-runs', '/api/appearance', '/api/backup', '/api/room', '/api/pilot'):
-        request('/cisco-lab' + path)
+        request(base_path + path)
     for job in ('firefox', 'serial', 'session', 'appearance', 'cisco'):
-        request('/cisco-lab/api/rollout/state/' + job)
-    plan = request('/cisco-lab/api/plan', payload={'host': 'LAB-08A'})
+        request(base_path + '/api/rollout/state/' + job)
+    plan = request(base_path + '/api/plan', payload={'host': 'LAB-08A'})
     print('Lokale Baseline-Aufgabenplanung:', len(plan['tasks']), 'Einträge; keine Clientaktion.')
-    request('/cisco-lab/api/state', authenticated=False, expected=401)
+    request(base_path + '/api/state', authenticated=False, expected=401)
     request('/api/state', expected=404)
-    request('/cisco-lab/api/refresh', payload={}, origin='https://example.invalid', expected=403)
+    request(base_path + '/api/refresh', payload={}, origin='https://example.invalid', expected=403)
     print('LAB-Systemdateien für Sicherung lesbar:', len(apps_system_sources()))
     with TemporaryDirectory(prefix='lab-image-check-', dir=Path.home()) as temporary:
         scratch = Path(temporary)

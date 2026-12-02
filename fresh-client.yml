@@ -1,5 +1,5 @@
 ---
-- name: Geprüfte CISCO-LAB-Basis auf einem frisch installierten Einzelclient einrichten
+- name: Geprüfte FISI-LAB-Basis auf einem frisch installierten Einzelclient einrichten
   hosts: cisco_lab
   become: true
   gather_facts: false

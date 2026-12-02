@@ -28,7 +28,8 @@ READER = '22222222-2222-4222-8222-222222222222'
 
 
 def settings():
-    return dict(version=1, issuer=auth.ISSUER, redirect_uri=auth.CALLBACK, client_id='fixture-client',
+    return dict(version=1, issuer=auth.ISSUER,
+                redirect_uri=auth.callback_url('lab-app.example.org', '/cisco-lab'), client_id='fixture-client',
                 client_secret='fixture-secret', admin_account='lab.admin', admin_uuid=OWNER,
                 reader_group='Kollegium', local_login_enabled=True)
 
@@ -36,6 +37,20 @@ def settings():
 def info(account='teacher.test', uid=READER, group=True):
     return {'sub': 'fixture-subject', 'iserv:uuid': uid, 'preferred_username': account,
             'name': 'Testperson', 'iserv:groups': [{'act': 'kollegium', 'name': 'Kollegium'}] if group else []}
+
+
+class ConfigurationTests(unittest.TestCase):
+    def test_callback_matches_running_host_and_base_path(self):
+        with TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'oidc.json'
+            for base_path in ('/cisco-lab', '/fisi-lab'):
+                expected = auth.callback_url('lab-app.example.org', base_path)
+                path.write_text(json.dumps({**settings(), 'redirect_uri': expected}))
+                path.chmod(0o600)
+                self.assertEqual(auth.configuration(path, 'lab-app.example.org', base_path)['redirect_uri'], expected)
+                other = '/fisi-lab' if base_path == '/cisco-lab' else '/cisco-lab'
+                with self.assertRaises(ValueError):
+                    auth.configuration(path, 'lab-app.example.org', other)
 
 
 class RoleTests(unittest.TestCase):
@@ -115,6 +130,7 @@ class ProviderTests(unittest.TestCase):
 
     def test_pkce_and_nonce_are_sent_and_client_secret_is_not_in_redirect(self):
         url = self.provider.begin(self.tx); query = parse_qs(urlsplit(url).query)
+        self.assertEqual(query['redirect_uri'], [self.config['redirect_uri']])
         self.assertEqual(query['nonce'], [self.tx['nonce']])
         self.assertEqual(query['code_challenge_method'], ['S256'])
         self.assertIn('iserv:groups', query['scope'][0])
@@ -122,6 +138,8 @@ class ProviderTests(unittest.TestCase):
 
     def test_verified_signed_token_and_userinfo_subject_produce_reader(self):
         result = self.provider.complete('fixture-code', self.tx)
+        self.assertEqual(next(kwargs['data']['redirect_uri'] for url, kwargs in self.calls
+                              if url.endswith('/token')), self.config['redirect_uri'])
         self.assertEqual(result['identity']['role'], 'reader')
         self.assertGreater(result['expires'], time.time())
 
@@ -592,7 +610,7 @@ class SessionAndRouteTests(unittest.TestCase):
         self.assertNotIn('fixture-private-code',output.getvalue());self.assertNotIn('state=',output.getvalue())
 
     def test_real_http_redirect_cookies_roles_and_logout(self):
-        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        server = ThreadingHTTPServer(('127.0.0.1', 9702), Handler)
         server.auth = self.auth; server.base_path = '/cisco-lab';server.https_host = 'lab-app.example.org'
         server.password_path = self.password;server.backups = SimpleNamespace(profile='apps')
         server.dashboard = Mock();server.dashboard.refresh.return_value = True

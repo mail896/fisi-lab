@@ -2,11 +2,11 @@ OEFFENTLICHE BEISPIELANLEITUNG / PUBLIC EXAMPLE GUIDE
 Adressen, Domains und Konten sind Beispielwerte. Fuer eine echte
 Wiederherstellung die konkreten Werte aus der privaten Sicherung verwenden.
 
-CISCO-LAB AUF EINEM FRISCHEN APP-SERVER WIEDERHERSTELLEN
+FISI-LAB AUF EINEM FRISCHEN APP-SERVER WIEDERHERSTELLEN
 
 Einstieg für eine neue Codex-Sitzung
 ---------------------------------
-Projekt: https://github.com/mail896/cisco-lab-ansible
+Projekt: https://github.com/mail896/fisi-lab
 Arbeitsordner: /home/lab-admin/cisco-lab
 Sicherung, diese Anleitung und den separat verwahrten Wiederherstellungsschlüssel
 bereitstellen. Den Schlüssel nur in einer privaten lokalen Datei verwenden,
@@ -55,7 +55,7 @@ tar, apache2, ca-certificates und bei Bedarf git. Andere Projekte ausnehmen.
 Noch keinen LAB-Timer oder Clientauftrag starten.
 
 Die bisherige LAN-Adresse ist 203.0.113.200, Hostname apps, Webadresse
-https://lab-app.example.org/cisco-lab. Nur wenn der alte Host abgeschaltet ist,
+https://lab-app.example.org/fisi-lab. Nur wenn der alte Host abgeschaltet ist,
 darf ein Ersatz diese Adresse übernehmen. Die LAB-Clientzugänge und der
 beschränkte Mac-Empfänger sind auf die APP-Quelladresse begrenzt. Bei anderer
 Adresse müssen diese Zulassungen gezielt vom Betreiber angepasst werden.

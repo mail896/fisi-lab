@@ -301,7 +301,7 @@ class Software:
         profile = profile or self.profile(identity)
         source = client_source()
         debs=self.own.snapshot(profile['packages']) if debs is None else debs
-        play = dict(name='CISCO-LAB Softwareprofil: '+profile['name'],hosts='cisco_lab',become=True,gather_facts=False,
+        play = dict(name='FISI-LAB Softwareprofil: '+profile['name'],hosts='cisco_lab',become=True,gather_facts=False,
                     vars=dict(lab_software_packages=packages(profile['packages']),lab_software_debs=debs),tasks=[
                         dict(name='Genau einen LAB-Client auswählen',**{'ansible.builtin.assert':dict(
                             that=["ansible_play_hosts_all | length == 1","inventory_hostname is match('^LAB-0[1-8][AB]$')"])}),

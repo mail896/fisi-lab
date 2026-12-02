@@ -1,6 +1,6 @@
 # Prepared only. Install and enable after the APP pilot and backup checks pass.
 [Unit]
-Description=CISCO-LAB dashboard on APP
+Description=FISI-LAB dashboard on APP
 ConditionHost=apps
 After=network-online.target
 Wants=network-online.target
@@ -15,7 +15,7 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=ANSIBLE_HOME=/var/lib/cisco-lab/.ansible
 Environment=ANSIBLE_LOCAL_TEMP=/var/lib/cisco-lab/.ansible/tmp
 Environment=ANSIBLE_COLLECTIONS_PATH=/opt/cisco-lab/collections
-ExecStart=/opt/cisco-lab/.venv/bin/python -B -m dashboard.server --state-dir /var/lib/cisco-lab/.local/state/cisco-lab-dashboard --report /var/lib/cisco-lab/maintenance-report.json --port 8765 --https-host lab-app.example.org --base-path /cisco-lab --backup-profile apps
+ExecStart=/opt/cisco-lab/.venv/bin/python -B -m dashboard.server --state-dir /var/lib/cisco-lab/.local/state/cisco-lab-dashboard --report /var/lib/cisco-lab/maintenance-report.json --port 8765 --https-host lab-app.example.org --base-path /fisi-lab --backup-profile apps
 UMask=0077
 Restart=on-failure
 RestartSec=5s

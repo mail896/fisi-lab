@@ -1,6 +1,6 @@
-# CISCO-LAB · Netzplanung & Routing
+# FISI-LAB · Netzplanung & Routing
 
-[English](aufgabengenerator.en.md) · [Pages](https://mail896.github.io/cisco-lab-ansible/#exercises)
+[English](aufgabengenerator.en.md) · [Pages](https://mail896.github.io/fisi-lab/#exercises)
 
 **2026.12.02** · Routing-Aufgaben vorbereiten, bearbeiten und als PDF ausgeben
 
@@ -52,7 +52,7 @@ Konten mit der IServ-Rolle Schüler sehen nur eine eigene Startseite und die bei
 
 ### Schüler-PDF und Musterlösung
 
-Das Schüler-PDF enthält die Netzadressen und leere Adress-/Routentabellen; die Hostadressen müssen selbst ermittelt werden. Hinzu kommen Arbeitsauftrag, bearbeitbare Rücksetzhinweise, Diagnoseprotokoll und optional Wireshark. Teamnamen erscheinen groß und grün, das Datum wird automatisch eingesetzt. Jede Seite trägt BBS-Logo, CISCO-Lab, Marc Schulz und Seitenzahl. Die Musterlösung enthält die vollständigen Geräteadressen, Routen und Lösungshinweise.
+Das Schüler-PDF enthält die Netzadressen und leere Adress-/Routentabellen; die Hostadressen müssen selbst ermittelt werden. Hinzu kommen Arbeitsauftrag, bearbeitbare Rücksetzhinweise, Diagnoseprotokoll und optional Wireshark. Teamnamen erscheinen groß und grün, das Datum wird automatisch eingesetzt. Jede Seite trägt BBS-Logo, FISI-LAB, Marc Schulz und Seitenzahl. Die Musterlösung enthält die vollständigen Geräteadressen, Routen und Lösungshinweise.
 
 ### Speicherung und Grenzen
 

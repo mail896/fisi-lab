@@ -1,4 +1,4 @@
-# CISCO-LAB · Fehlersuche im Netz
+# FISI-LAB · Fehlersuche im Netz
 
 [English](linux-diagnose.en.md)
 

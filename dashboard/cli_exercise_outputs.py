@@ -358,7 +358,7 @@ def pdf(task, team=None, solution=False):
                 story += [KeepTogether([frame]), Spacer(1, 12)]
     footer = page_frame(task, font)
     SimpleDocTemplate(output, pagesize=A4, leftMargin=45, rightMargin=45, topMargin=90, bottomMargin=40,
-                      title=task['title'], author='CISCO-LAB').build(story, onFirstPage=footer, onLaterPages=footer)
+                      title=task['title'], author='FISI-LAB').build(story, onFirstPage=footer, onLaterPages=footer)
     return output.getvalue()
 
 

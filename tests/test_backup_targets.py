@@ -142,7 +142,7 @@ class BackupTargetTests(unittest.TestCase):
     def test_real_http_zip_requires_login_has_private_headers_and_finishes_stream(self):
         run,_=self.archive()
         password=self.root/'passwort';password.write_text('fixture-only');password.chmod(0o600)
-        server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+        server=ThreadingHTTPServer(('127.0.0.1',9703),Handler)
         server.auth=None;server.password_path=password;server.base_path='/cisco-lab';server.https_host=None;server.backups=self.manager
         worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
         self.addCleanup(server.server_close);self.addCleanup(server.shutdown)
@@ -157,6 +157,7 @@ class BackupTargetTests(unittest.TestCase):
                 if authenticated:
                     self.assertEqual(response.getheader('Content-Type'),'application/zip')
                     self.assertIn('.zip',response.getheader('Content-Disposition'))
+                    self.assertIn('FISI-LAB-APP-Konfiguration-', response.getheader('Content-Disposition'))
                     if method=='GET':
                         with zipfile.ZipFile(io.BytesIO(body)) as saved:self.assertIsNone(saved.testzip())
                     else:self.assertEqual(body,b'')

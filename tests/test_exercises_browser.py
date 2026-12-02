@@ -325,7 +325,7 @@ class ExerciseBrowserTests(unittest.TestCase):
         expect(home).to_be_visible();expect(self.page.locator('#overview')).to_be_hidden()
         expect(home).to_contain_text('Üben, wann Sie wollen.')
         expect(home).to_contain_text('Was hier ausgeblendet ist')
-        expect(home.locator('a[href="https://mail896.github.io/cisco-lab-ansible/"]')).to_be_visible()
+        expect(home.locator('a[href="https://mail896.github.io/fisi-lab/"]')).to_be_visible()
         expect(home.locator('.student-card')).to_have_count(2)
         self.page.set_viewport_size(dict(width=390,height=844))
         self.assertLessEqual(self.page.evaluate('document.documentElement.scrollWidth'),390)

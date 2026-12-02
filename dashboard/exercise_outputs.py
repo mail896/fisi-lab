@@ -260,17 +260,17 @@ def header_logo():
 
 
 def page_frame(task, font):
-    """Header with BBS logo, CISCO-Lab and author on every page; footer with id/page."""
+    """Header with BBS logo, FISI-LAB and author on every page; footer with id/page."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     def footer(canvas,doc):
         canvas.saveState()
         logo=header_logo()
         if logo:canvas.drawImage(logo,A4[0]-145,A4[1]-59,width=100,height=28,preserveAspectRatio=True,mask='auto')
-        canvas.setFillColor(colors.HexColor('#243a50'));canvas.setFont(font,12);canvas.drawString(45,A4[1]-39,'CISCO-Lab')
+        canvas.setFillColor(colors.HexColor('#243a50'));canvas.setFont(font,12);canvas.drawString(45,A4[1]-39,'FISI-LAB')
         canvas.setFont(font,9);canvas.drawString(45,A4[1]-55,'Marc Schulz')
         canvas.setStrokeColor(colors.HexColor('#cbd7e1'));canvas.line(45,A4[1]-73,A4[0]-45,A4[1]-73)
-        canvas.setFont(font,7);canvas.setFillColor(colors.HexColor('#66788a'));canvas.drawString(45,24,'CISCO-LAB · '+task['id'][:8]);canvas.drawRightString(A4[0]-45,24,'Seite '+str(doc.page))
+        canvas.setFont(font,7);canvas.setFillColor(colors.HexColor('#66788a'));canvas.drawString(45,24,'FISI-LAB · '+task['id'][:8]);canvas.drawRightString(A4[0]-45,24,'Seite '+str(doc.page))
         canvas.restoreState()
     return footer
 
@@ -345,7 +345,7 @@ def pdf(task, team=None, solution=False):
             story.append(KeepTogether(block))
         if solution:story += [para('Diagnose und Erwartung','Heading2'),para(solution_notes(task,variant),'small')]
     footer=page_frame(task,font)
-    SimpleDocTemplate(output,pagesize=A4,leftMargin=45,rightMargin=45,topMargin=90,bottomMargin=40,title=task['title'],author='CISCO-LAB').build(story,onFirstPage=footer,onLaterPages=footer)
+    SimpleDocTemplate(output,pagesize=A4,leftMargin=45,rightMargin=45,topMargin=90,bottomMargin=40,title=task['title'],author='FISI-LAB').build(story,onFirstPage=footer,onLaterPages=footer)
     return output.getvalue()
 
 
