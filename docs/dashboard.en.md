@@ -172,7 +172,7 @@ Fresh-install baselines, software profiles, playbook groups and pilot deployment
 
 **Central scheduling with clear outcomes**
 
-APP schedules evening maintenance Monday to Friday within the 18:00–20:00 Europe/Berlin start window. Student clients do not have a competing local schedule. The controller considers enrolled devices and can request powered-off devices through WOL.
+APP schedules evening maintenance once a week on Saturday within the 18:00–20:00 Europe/Berlin start window. Student clients do not have a competing local schedule. The controller considers enrolled devices and can request powered-off devices through WOL.
 
 Student maintenance signs users out normally, waits for session completion, checks the package plan and system state, installs updates and reboots after success. Leftover RAM homes are handled only after checks. Failures leave the device running for diagnosis.
 

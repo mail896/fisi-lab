@@ -6,23 +6,25 @@ import threading
 from dashboard.exercise_outputs import configs, pdf, solution_zip, svg, variant_at, export_name
 
 EXPORT_SLOTS = threading.BoundedSemaphore(4)
-# A class exporting at once waits briefly in line instead of failing at once.
-EXPORT_WAIT_SECONDS = 20
 GENERATORS = {'/api/exercises': 'network', '/api/cli-exercises': 'linux'}
 # Read-only and draft-only actions for students; ownership checks stay in the store.
 STUDENT_POST = {'/preview', '/families', '/text'}
 
 
+class AuditUnavailable(Exception):
+    pass
+
+
 def audit(handler, prefix, action, task):
-    """Record who generated, saved or exported a task; never blocks the task itself."""
+    """Require an audit record before confirming a logged action to the caller."""
     log = getattr(handler.server, 'task_audit', None)
     if not log:
-        return
-    detail = task.get('label') or task.get('title', '')
+        raise AuditUnavailable('Aufgabenprotokoll ist nicht verfügbar.')
     try:
-        log.append(GENERATORS[prefix], action, task['id'], detail, handler.identity)
+        log.append(GENERATORS[prefix], action, task['id'], handler.identity)
     except (OSError, ValueError, KeyError) as error:
         print('Aufgabenprotokoll nicht geschrieben:', type(error).__name__, flush=True)
+        raise AuditUnavailable('Aufgabenprotokoll konnte nicht geschrieben werden.') from error
 
 
 def view(task):
@@ -46,8 +48,8 @@ def get(handler, prefix='/api/exercises', store_name='exercises', render=view, e
         elif match := re.fullmatch(re.escape(prefix) + r'/task/([a-f0-9]{32})', path):
             handler._json(200, render(store.task(match[1], user)))
         elif match := re.fullmatch(re.escape(prefix) + r'/export/(pdf|zip)/([a-f0-9]{32})/(all|[1-8])', path):
-            if not EXPORT_SLOTS.acquire(timeout=EXPORT_WAIT_SECONDS):
-                handler._json(409, dict(error='Gerade exportieren viele gleichzeitig. Bitte gleich erneut versuchen.'))
+            if not EXPORT_SLOTS.acquire(blocking=False):
+                handler._json(503, dict(error='Gerade exportieren viele gleichzeitig. Bitte in Kürze erneut versuchen.'))
                 return True
             try:
                 kind, identity, selection = match.groups()
@@ -70,6 +72,8 @@ def get(handler, prefix='/api/exercises', store_name='exercises', render=view, e
         handler._json(400, dict(error=str(error)))
     except OSError:
         handler._json(503, dict(error='Aufgaben konnten nicht gelesen werden.'))
+    except AuditUnavailable as error:
+        handler._json(503, dict(error=str(error) + ' Export wurde nicht ausgeliefert.'))
     return True
 
 
@@ -126,4 +130,6 @@ def post(handler, prefix='/api/exercises', store_name='exercises', render=view, 
         handler._json(404, dict(error='Eintrag nicht gefunden.'))
     except OSError:
         handler._json(503, dict(error='Aufgabe konnte nicht gespeichert werden.'))
+    except AuditUnavailable as error:
+        handler._json(503, dict(error=str(error) + ' Eine Speicherung kann bereits erfolgt sein; bitte die Sammlung prüfen.'))
     return True

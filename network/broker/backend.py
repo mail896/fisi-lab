@@ -212,34 +212,57 @@ class Backend:
 
     def _repair_school(self, identity):
         school = identity['school']; identifier = str(uuid.UUID(school['uuid']))
-        if identifier not in self.uuids():
-            path = self.profile_path('school')
-            self.backup(path,'school-heal',False)
+        present = identifier in self.uuids()
+        active = identifier in self.uuids(active=True)
+        path = self.profile_path('school')
+        if not present:
             config = f'''[connection]\nid=LAN-Schule\nuuid={identifier}\ntype=ethernet\ninterface-name={school['interface']}\nautoconnect=true\n\n[ethernet]\nmac-address={school['mac']}\nwake-on-lan=64\n\n[ipv4]\nmethod=auto\nnever-default=false\nroute-metric=100\n\n[ipv6]\nmethod=disabled\n'''
             verify_keyfile(config)
-            atomic_write(path,config)
-            self.run([NM,'--wait','15','connection','load',str(path)])
-            self.run([NM,'--wait','15','connection','up','uuid',identifier,'ifname',school['interface']])
-            return
-        fields = ['ipv4.method','ipv4.never-default','ipv6.method','connection.autoconnect',
+        else:
+            fields = ['ipv4.method','ipv4.never-default','ipv6.method','connection.autoconnect',
                   'connection.interface-name','802-3-ethernet.mac-address','802-3-ethernet.wake-on-lan',
                   'ipv4.addresses','ipv4.gateway','ipv4.routes','ipv4.dns','ipv4.dns-search']
-        values = self.run([NM,'--escape','no','-g',','.join(fields),'connection','show','uuid',identifier]).splitlines()
-        correct = (len(values)==12 and values[:4] == ['auto','no','disabled','yes']
+            values = self.run([NM,'--escape','no','-g',','.join(fields),'connection','show','uuid',identifier]).splitlines()
+            correct = (len(values)==12 and values[:4] == ['auto','no','disabled','yes']
                    and values[4]==school['interface'] and values[5].lower()==school['mac'].lower()
                    and values[6] in ('magic','64') and values[7:]==['']*5)
-        try: self.school_guard(identity)
-        except ValueError: correct = False
-        if correct and identifier in self.uuids(active=True): return
-        path = self.profile_path('school')
-        self.backup(path,'school-heal',identifier in self.uuids(active=True))
-        self.run([NM,'connection','modify','uuid',identifier,
-                  'connection.interface-name',school['interface'],'802-3-ethernet.mac-address',school['mac'],
-                  '802-3-ethernet.wake-on-lan','magic','connection.autoconnect','yes',
-                  'ipv4.method','auto','ipv4.addresses','','ipv4.gateway','','ipv4.routes','',
-                  'ipv4.dns','','ipv4.dns-search','','ipv4.never-default','no','ipv4.route-metric','100',
-                  'ipv6.method','disabled'])
-        self.run([NM,'--wait','15','connection','up','uuid',identifier,'ifname',school['interface']])
+            try: self.school_guard(identity)
+            except ValueError: correct = False
+            if correct and active: return
+        old, backup = self.backup(path,'school-heal',active)
+        try:
+            if not present:
+                atomic_write(path,config)
+                self.run([NM,'--wait','15','connection','load',str(path)])
+            else:
+                self.run([NM,'connection','modify','uuid',identifier,
+                          'connection.interface-name',school['interface'],'802-3-ethernet.mac-address',school['mac'],
+                          '802-3-ethernet.wake-on-lan','magic','connection.autoconnect','yes',
+                          'ipv4.method','auto','ipv4.addresses','','ipv4.gateway','','ipv4.routes','',
+                          'ipv4.dns','','ipv4.dns-search','','ipv4.never-default','no','ipv4.route-metric','100',
+                          'ipv6.method','disabled'])
+            self.run([NM,'--wait','15','connection','up','uuid',identifier,'ifname',school['interface']])
+            self.school_guard(identity)
+            atomic_write(backup/'result.json', json.dumps({'result':'ok'}))
+        except Exception:
+            try:
+                if old is None:
+                    if identifier in self.uuids():
+                        self.run([NM,'--wait','15','connection','delete','uuid',identifier])
+                    path.unlink(missing_ok=True)
+                else:
+                    atomic_write(path, old)
+                    self.run([NM,'--wait','15','connection','load',str(path)])
+                    if active:
+                        self.run([NM,'--wait','15','connection','up','uuid',identifier,'ifname',school['interface']])
+                    elif identifier in self.uuids(active=True):
+                        self.run([NM,'--wait','15','connection','down','uuid',identifier])
+                self.school_guard(identity)
+                atomic_write(backup/'result.json', json.dumps({'result':'rolled-back'}))
+            except Exception:
+                LOG.exception('School rollback failed; backup at %s', backup)
+                raise CommandError('Schulnetz-Heilung und Rücknahme fehlgeschlagen. Sicherung vorhanden; Lehrkraft informieren.')
+            raise
 
     def health(self):
         with operation_lock(self.lock):

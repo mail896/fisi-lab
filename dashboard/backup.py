@@ -1,6 +1,7 @@
 """Encrypted LAB snapshots, independent destinations and streamed ZIP exports."""
 from contextlib import contextmanager
 from collections import Counter
+from copy import deepcopy
 from datetime import datetime, timedelta
 import hashlib
 import json
@@ -20,6 +21,7 @@ import zipfile
 
 from maintenance.preview import BERLIN
 from dashboard.runtime import ROOT
+from dashboard.pagination import paginate
 
 HOME = Path.home()
 TARGET = 'backup@198.51.100.75:/Volumes/Repo/'
@@ -73,6 +75,8 @@ class Backups:
         self.state_dir = state_dir
         self.key = directory/'recovery-key'
         self.download_slots = threading.BoundedSemaphore(2)
+        self._history_cache = None
+        self._history_stamp = None
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.ensure_key()
         for run in self.history(limit=None):
@@ -140,10 +144,17 @@ class Backups:
         temp = path.with_suffix('.tmp')
         temp.write_text(json.dumps(run, ensure_ascii=False))
         temp.replace(path)
+        self._history_cache = None
 
     def history(self, limit=20):
-        runs = [json.loads(path.read_text()) for path in self.directory.glob('*.json')]
-        return sorted(runs,key=lambda run: run['started'],reverse=True)[:limit]
+        stamp = self.directory.stat().st_mtime_ns
+        cached = self._history_cache
+        if cached is None or self._history_stamp != stamp:
+            runs = [json.loads(path.read_text()) for path in self.directory.glob('*.json')]
+            cached = sorted(runs,key=lambda run: run['started'],reverse=True)
+            self._history_cache = cached
+            self._history_stamp = stamp
+        return deepcopy(cached[:limit])
 
     @staticmethod
     def targets(run):
@@ -198,8 +209,11 @@ class Backups:
         except (OSError, ValueError):
             return False
 
-    def state(self, limit=20):
-        runs = [dict(run, targets=self.targets(run), download_available=self.download_available(run)) for run in self.history(limit=None)]
+    def state(self, limit=20, page=None):
+        runs = self.history(limit=None)
+        page_data = paginate(dict(runs=runs), page) if page is not None else None
+        selected = page_data['runs'] if page_data else runs[:limit]
+        shown = [dict(run, targets=self.targets(run), download_available=self.download_available(run)) for run in selected]
         locations = {}
         for target in BACKUP_TARGETS:
             candidates = [run for run in runs if (self.has_copy(run,target) if target != 'download' else run.get('download_ready_at'))]
@@ -209,9 +223,16 @@ class Backups:
                 APPS_REMOTE_DIRECTORY if self.profile == 'apps' and target == 'mac' else '/Volumes/Repo' if target == 'mac' else 'Downloads im Browser',
                 last=dict(id=last['id'],time=last.get(field,last['started']),file=last.get('file')) if last else None)
         cleanup = self.cleanup_state()
-        return dict(runs=runs[:limit], latest=runs[0] if runs else None, locations=locations, cleanup=cleanup,
+        latest = None
+        if runs:
+            latest = (shown[0] if page in (None, 1) and shown else
+                      dict(runs[0], targets=self.targets(runs[0]), download_available=self.download_available(runs[0])))
+        result = dict(runs=shown, latest=latest, locations=locations, cleanup=cleanup,
                     mode=self.profile, transfer_available=self.transfer_ready(),
                     busy=any(run['status'] == 'running' for run in runs) or bool(cleanup and cleanup['status'] == 'running'))
+        if page is not None:
+            result['pagination'] = page_data['pagination']
+        return result
 
     def cleanup_state(self):
         path = self.directory/'cleanup-state'

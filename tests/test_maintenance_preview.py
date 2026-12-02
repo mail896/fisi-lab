@@ -5,12 +5,12 @@ from maintenance.preview import PATCH_HASH, STOCK_HASH, parse_apt, plan_host, st
 
 
 class MaintenancePreviewTests(unittest.TestCase):
-    def test_weekdays_and_daylight_saving(self):
-        for date, start_hour in (((2026, 11, 5), 17), ((2026, 7, 9), 16)):
+    def test_saturdays_and_daylight_saving(self):
+        for date, start_hour in (((2026, 11, 7), 17), ((2026, 7, 11), 16)):
             self.assertFalse(start_allowed(datetime(*date, start_hour - 1, 59, tzinfo=timezone.utc)))
             self.assertTrue(start_allowed(datetime(*date, start_hour, tzinfo=timezone.utc)))
             self.assertFalse(start_allowed(datetime(*date, start_hour + 2, tzinfo=timezone.utc)))
-        self.assertFalse(start_allowed(datetime(2026, 11, 7, 17, tzinfo=timezone.utc)))
+        self.assertFalse(start_allowed(datetime(2026, 11, 5, 17, tzinfo=timezone.utc)))
         with self.assertRaises(ValueError):
             start_allowed(datetime(2026, 11, 5, 18))
 

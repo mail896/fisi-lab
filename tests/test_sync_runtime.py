@@ -2,7 +2,10 @@
 
 import ast
 import hashlib
+import re
+import stat
 from pathlib import Path
+from types import SimpleNamespace
 import unittest
 
 from dashboard import server
@@ -14,6 +17,54 @@ DASHBOARD = ROOT / 'dashboard'
 
 
 class RuntimeFilesTest(unittest.TestCase):
+    def test_imports_and_ansible_references_resolve_inside_runtime_manifest(self):
+        copied = set(sync_runtime.FILES)
+        required = set()
+        for name in copied:
+            path = ROOT / name
+            if name.endswith('.py') and name.startswith(('dashboard/', 'maintenance/', 'network/')):
+                for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                    modules = ([node.module] if isinstance(node, ast.ImportFrom) and node.level == 0 else
+                               [alias.name for alias in node.names] if isinstance(node, ast.Import) else [])
+                    for module in filter(None, modules):
+                        if module.split('.')[0] not in ('dashboard', 'maintenance', 'network'):
+                            continue
+                        candidate = ROOT / (module.replace('.', '/') + '.py')
+                        if candidate.is_file():
+                            required.add(candidate.relative_to(ROOT).as_posix())
+            if name.endswith('.yml') and (name in ('fresh-client.yml', 'bootstrap-client.yml',
+                    'lab-baseline.yml', 'maintenance-client.yml', 'software-install.yml',
+                    'dashboard-pilot.yml') or name.startswith(('roles/', 'tasks/', 'dashboard/'))):
+                content = path.read_text(encoding='utf-8')
+                for ref in re.findall(r'(?:dashboard|network|roles|tasks|files)/[A-Za-z0-9_./-]+', content):
+                    candidate = (ROOT / ref.rstrip('.,')).resolve()
+                    if candidate.is_relative_to(ROOT) and candidate.is_file():
+                        required.add(candidate.relative_to(ROOT).as_posix())
+                for ref in re.findall(r'(?:import_tasks|include_tasks):\s+([A-Za-z0-9_./-]+\.yml)', content):
+                    candidate = ((ROOT / ref) if ref.startswith(('tasks/', 'roles/', 'dashboard/')) else (path.parent / ref)).resolve()
+                    if candidate.is_relative_to(ROOT) and candidate.is_file():
+                        required.add(candidate.relative_to(ROOT).as_posix())
+        self.assertFalse(required - copied, sorted(required - copied))
+        self.assertIn('dashboard/greeter_refresh.py', required)
+        self.assertIn('roles/lab_network/tasks/install.yml', required)
+
+    def test_active_dependency_trees_and_dashboard_jobs_are_complete(self):
+        copied = set(sync_runtime.FILES)
+        for directory in ('dashboard', 'maintenance', 'network', 'roles', 'tasks', 'files'):
+            for path in (ROOT / directory).rglob('*'):
+                if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc':
+                    self.assertIn(path.relative_to(ROOT).as_posix(), copied)
+        for path in ('dashboard-pilot.yml', 'dashboard/appearance-current.py',
+                     'dashboard/appearance-tasks.yml', 'dashboard/greeter_refresh.py',
+                     'roles/lab_network/tasks/main.yml', 'roles/lab_serial/files/lab_serial_console.py'):
+            self.assertIn(path, copied)
+
+    def test_world_writable_root_runtime_file_is_rejected(self):
+        file = SimpleNamespace(lstat=lambda: SimpleNamespace(st_mode=stat.S_IFREG | 0o666,
+                                                             st_uid=0, st_gid=0))
+        with self.assertRaisesRegex(ValueError, 'nicht rootgeschützt'):
+            sync_runtime.regular_root_file(file)
+
     def test_landing_image_has_content_hash_and_is_in_runtime(self):
         name = 'dashboard/assets/landing-hintergrund.6232469e0f88.webp'
         image = (ROOT / name).read_bytes()

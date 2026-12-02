@@ -4,15 +4,27 @@ import base64
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 import socket
+import os
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from dashboard.playbook_groups import PlaybookGroups
 from dashboard.software import Software
 from dashboard.own_packages import OwnPackages
 from dashboard.server import Handler
+from tests.loopback_ports import server_in_range
+
+
+class LoopbackPortTests(unittest.TestCase):
+    def test_server_uses_configured_range_and_skips_an_occupied_port(self):
+        with server_in_range(ThreadingHTTPServer, Handler) as occupied:
+            port = occupied.server_port
+            with patch.dict(os.environ, {'LAB_TEST_PORT_MIN': str(port), 'LAB_TEST_PORT_MAX': str(port)}):
+                with self.assertRaises(OSError):
+                    server_in_range(ThreadingHTTPServer, Handler)
+            self.assertTrue(int(os.environ.get('LAB_TEST_PORT_MIN', '9301')) <= port <= int(os.environ.get('LAB_TEST_PORT_MAX', '9349')))
 
 
 class JobFinalizationTests(unittest.TestCase):
@@ -54,7 +66,7 @@ class RequestTimeoutTests(unittest.TestCase):
             root=Path(temporary)
             password=root/'password';password.write_text('fixture');password.chmod(0o600)
             lock=threading.Lock()
-            with ThreadingHTTPServer(('127.0.0.1',9701),FastTimeoutHandler) as server:
+            with server_in_range(ThreadingHTTPServer, FastTimeoutHandler) as server:
                 server.base_path='/cisco-lab';server.https_host=None
                 server.password_path=password;server.auth=None
                 server.deployments=SimpleNamespace(lock=lock)

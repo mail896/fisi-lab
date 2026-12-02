@@ -403,9 +403,11 @@ class Intake:
             return None
         try:
             run = self.prepare(run_id, lab_interface, confirmed, student)
-        finally:
+            return self.provision.bootstrap_start(run['host'], run['fingerprint'], ssh_password, sudo_password,
+                                                  confirmed, lock_held=True)
+        except BaseException:
             self.provision.deployments.lock.release()
-        return self.provision.bootstrap_start(run['host'], run['fingerprint'], ssh_password, sudo_password, confirmed)
+            raise
 
     def pilot_accepted(self):
         path = self.directory / 'pilot-accepted.json'

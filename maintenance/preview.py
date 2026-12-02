@@ -36,7 +36,7 @@ def start_allowed(moment):
     if moment.utcoffset() is None:
         raise ValueError('Timestamp must have a timezone')
     local = moment.astimezone(BERLIN)
-    return local.weekday() < 5 and time(18) <= local.time() < time(20)
+    return local.weekday() == 5 and time(18) <= local.time() < time(20)
 
 
 def parse_apt(text):

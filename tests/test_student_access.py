@@ -1,15 +1,21 @@
 """Student role: only the two task generators, no saving, own drafts and task audit."""
 import json
+import io
+import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from dashboard import auth
 from dashboard import exercises as exercise_module
 from dashboard.cli_exercises import CliExercises, DEFAULT_TEXT as CLI_TEXT
 from dashboard.exercises import DEFAULT_TEXT, Exercises
-from dashboard.login_audit import TaskAudit
+from dashboard.login_audit import LoginAudit, TaskAudit
+from dashboard.exercise_api import AuditUnavailable, audit as record_task
+from dashboard import server as dashboard_server
 from tests import test_dashboard_auth as auth_fixtures
 
 STUDENT_UUID = '33333333-3333-4333-8333-333333333333'
@@ -101,17 +107,69 @@ class StudentStoreTests(unittest.TestCase):
 
 
 class TaskAuditTests(unittest.TestCase):
+    def test_expired_login_file_is_removed_without_new_login(self):
+        root = Path(self.enterContext(TemporaryDirectory()))/'logins'
+        clock = lambda: datetime(2026, 12, 2, tzinfo=timezone.utc).timestamp()
+        log = LoginAudit(root, clock=clock)
+        old = root / '2026-08-01.jsonl'
+        old.write_text('{}\n'); old.chmod(0o600)
+        log.cleanup()
+        self.assertFalse(old.exists())
+
+    def test_legacy_task_detail_is_removed_from_disk(self):
+        root = Path(self.enterContext(TemporaryDirectory()))/'tasks'
+        clock = lambda: datetime(2026, 12, 2, tzinfo=timezone.utc).timestamp()
+        log = TaskAudit(root, clock=clock)
+        row = dict(time='2026-12-02T00:00:00+00:00', generator='network', action='preview',
+                   task='a'*32, detail='Synthetic free text', account='fixture', name='Fixture', role='student')
+        path = root / '2026-12-02.jsonl'
+        path.write_text(json.dumps(row) + '\n'); path.chmod(0o600)
+        log.cleanup()
+        self.assertNotIn('detail', path.read_text())
+        self.assertEqual(log.records()[0]['task'], 'a'*32)
+
+    def test_audit_failure_is_reported_instead_of_silent_success(self):
+        handler = Mock(identity=STUDENT)
+        handler.server.task_audit = None
+        with self.assertRaises(AuditUnavailable):
+            record_task(handler, '/api/exercises', 'preview', {'id': 'a'*32})
+        handler.server.task_audit = Mock()
+        handler.server.task_audit.append.side_effect = OSError('synthetic')
+        with self.assertRaises(AuditUnavailable):
+            record_task(handler, '/api/exercises', 'preview', {'id': 'a'*32})
+
+    def test_apps_profile_rejects_missing_invalid_and_local_oidc(self):
+        with TemporaryDirectory() as folder:
+            base = Path(folder)
+            argv = ['server', '--report', str(base/'report.json'), '--state-dir', str(base/'state'),
+                    '--backup-profile', 'apps', '--port', '9206', '--https-host', 'example.org', '--base-path', '/fisi-lab']
+            with patch.object(dashboard_server, 'ROOT', base), patch.object(sys, 'argv', argv), \
+                    patch('sys.stderr', new_callable=io.StringIO) as stderr:
+                with self.assertRaises(SystemExit):
+                    dashboard_server.main()
+                self.assertIn('OIDC-Konfiguration', stderr.getvalue())
+                with patch.object(sys, 'argv', [arg for arg in argv if arg not in ('--backup-profile', 'apps')]):
+                    with self.assertRaises(SystemExit):
+                        dashboard_server.main()
+                (base/'local-private').mkdir()
+                (base/'local-private/oidc.json').write_text('{}')
+                with self.assertRaises(SystemExit):
+                    dashboard_server.main()
+                with patch.object(dashboard_server, 'oidc_configuration', return_value={'local_login_enabled': True}):
+                    with self.assertRaises(SystemExit):
+                        dashboard_server.main()
+
     def test_task_audit_records_identity_and_rejects_unknown_events(self):
         root = Path(self.enterContext(TemporaryDirectory()))/'audit'
         log = TaskAudit(root)
-        log.append('network', 'preview', 'a'*32, 'LAB-Routing Übungen · Anna / Ben', STUDENT)
-        log.append('linux', 'export_zip', 'b'*32, 'Linux · Team 1', TEACHER)
+        log.append('network', 'preview', 'a'*32, STUDENT)
+        log.append('linux', 'export_zip', 'b'*32, TEACHER)
         rows = log.records()
         self.assertEqual([row['action'] for row in rows], ['export_zip', 'preview'])
         self.assertEqual(rows[1]['name'], 'Testschülerin'); self.assertEqual(rows[1]['role'], 'student')
         for bad in (('network', 'delete', 'a'*32), ('other', 'preview', 'a'*32), ('network', 'preview', 'x')):
             with self.assertRaises(ValueError):
-                log.append(*bad, '', STUDENT)
+                log.append(*bad, STUDENT)
 
 
 class StudentRouteTests(unittest.TestCase):
@@ -178,12 +236,13 @@ class StudentRouteTests(unittest.TestCase):
         self.assertEqual([(row['generator'], row['action']) for row in rows],
                          [('linux', 'preview'), ('network', 'export_zip'), ('network', 'export_pdf'), ('network', 'preview')])
         self.assertTrue(all(row['account'] == 'schueler.test' and row['role'] == 'student' for row in rows))
-        self.assertIn('Anna / Ben', rows[-1]['detail'])
+        self.assertNotIn('detail', rows[-1])
+        self.assertEqual(rows[-1]['task'], task['id'])
 
     def test_admin_reads_task_log_and_collegium_does_not(self):
         self.store = Exercises(self.root/'exercises'); self.cli = CliExercises(self.root/'cli')
         self.audit = TaskAudit(self.root/'task-audit')
-        self.audit.append('network', 'preview', 'a'*32, 'Fixture', STUDENT)
+        self.audit.append('network', 'preview', 'a'*32, STUDENT)
         for role, status in (('reader', 403), ('admin', 200)):
             self.sid, self.session = auth_fixtures.SessionAndRouteTests.login(self, role)
             result = self.request('/api/task-log')

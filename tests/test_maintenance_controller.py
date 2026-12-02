@@ -54,6 +54,14 @@ class ControllerTests(unittest.TestCase):
             controller.on_host(self.host, self.record, None, True)
         self.power.assert_not_called()
 
+    def test_active_client_has_total_deadline_and_is_left_on(self):
+        self.probe.side_effect = [self.state(active='active'), RuntimeError('Probe nach Frist')]
+        ticks = iter([0, 0, 0, 0, 0, controller.MAINTENANCE_TIMEOUT + 1])
+        with patch.object(controller.time, 'monotonic', side_effect=lambda: next(ticks)):
+            with self.assertRaisesRegex(RuntimeError, 'Gesamtzeitlimit'):
+                controller.on_host(self.host, self.record, None, True)
+        self.power.assert_not_called()
+
     def test_old_client_mode_is_not_silently_upgraded(self):
         self.probe.return_value = self.state(evening=False)
         result = controller.on_host(self.host, self.record, None, True)

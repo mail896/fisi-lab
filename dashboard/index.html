@@ -71,7 +71,7 @@
       <article class="panel next-step"><div class="next-heading"><span class="step-kicker">01</span><p class="eyebrow" id="overview-next-label">Als Nächstes</p></div><h2 id="overview-next">LAB-08B einrichten</h2>
         <p id="overview-next-description">Nach dem frischen IServ-Image den Client prüfen, einrichten und vor Ort abnehmen.</p>
         <a class="button primary" id="overview-setup-link" href="__BASE_PATH__/installationsfolge"><span>Client einrichten</span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></article>
-      <article class="panel schedule-card"><div class="schedule-title"><span class="schedule-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><p class="eyebrow">Abendwartung</p></div><h2>18:00 – 20:00</h2><p class="schedule-days">Montag bis Freitag</p>
+      <article class="panel schedule-card"><div class="schedule-title"><span class="schedule-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><p class="eyebrow">Abendwartung</p></div><h2>18:00 – 20:00</h2><p class="schedule-days">Samstag</p>
         <p>Aufgenommene Clients werden gewartet und neu gestartet. Anschließend folgt der Teacher.</p>
         <a class="text-link" href="__BASE_PATH__/wartung">Wartungsstatus ansehen <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></article>
     </div>
@@ -494,7 +494,7 @@
     <section id="maintenance" data-page="/wartung" hidden>
       <header class="overview-header"><div><p class="eyebrow">Zentrale Verwaltung</p><h1>Wartung im LAB</h1><p class="muted">Erst die Schülerclients, anschließend der Teacher.</p></div><p id="maintenance-cycle" class="status-pill" data-state="loading" role="status">Status wird geladen …</p></header>
       <div class="metrics overview-metrics maintenance-metrics" aria-label="Wartungsübersicht">
-        <article><span>Abendwartung</span><strong class="metric-word">18:00 – 20:00</strong><small>Montag bis Freitag</small></article>
+        <article><span>Abendwartung</span><strong class="metric-word">18:00 – 20:00</strong><small>Samstag</small></article>
         <article><span>Schülerclients</span><strong id="maintenance-count">—</strong><small>für die zentrale Wartung registriert</small></article>
         <article><span>Teacher-Wartung</span><strong class="metric-word" id="maintenance-teacher">—</strong><small>nach erfolgreicher Schülerwartung</small></article>
       </div>
@@ -547,7 +547,7 @@
       <div class="scroll"><table class="responsive-table login-table"><caption class="sr-only">Erzeugte, gespeicherte und exportierte Aufgaben</caption>
         <thead><tr><th>Zeitpunkt</th><th>Name / Benutzerkonto</th><th>Aktion</th><th>Aufgabe</th></tr></thead>
         <tbody id="task-log-rows"></tbody>
-      </table></div><p class="field-hint login-retention">Kollegium und Schüler: neue Vorschau, Speichern sowie PDF- und Lösungsexport mit Titel, Teamnamen und Kennung. Aufbewahrung: 90 Tage.</p></article>
+      </table></div><p class="field-hint login-retention">Kollegium und Schüler: neue Vorschau, Speichern sowie PDF- und Lösungsexport mit Generator, Aktion und Aufgabenkennung. Aufbewahrung: 90 Tage.</p></article>
     </section>
     <section id="software" data-page="/repo-software" hidden>
       <header class="overview-header"><div><p class="eyebrow">Programme für den Unterricht</p><h1>Repo Software</h1><p class="muted">Debian-Pakete finden, auf Clients installieren und als Softwareprofil wiederverwenden.</p></div><div class="overview-tools"><span id="software-activity" class="status-pill" data-state="loading" role="status">Wird geladen</span><button id="software-refresh" type="button" class="pager-button">Status aktualisieren</button></div></header>
@@ -585,7 +585,7 @@
           <div id="software-targets" class="room-target-grid" data-admin-only></div>
           <div id="software-teacher-setup" data-admin-only hidden>
             <p class="field-hint" id="software-teacher-message" role="status"></p>
-            <div class="software-tools"><a class="text-link" href="__BASE_PATH__/api/teacher/setup" download="cisco-lab-teacher-setup.py">Teacher-Installer herunterladen →</a><button id="software-teacher-check" type="button" class="pager-button">Teacher-Zugang prüfen</button></div>
+            <div class="software-tools"><a class="text-link" href="__BASE_PATH__/api/teacher/setup" download="FISI-LAB-Teacher-Setup.py">Teacher-Installer herunterladen →</a><button id="software-teacher-check" type="button" class="pager-button">Teacher-Zugang prüfen</button></div>
             <details><summary>Teacher einmalig vorbereiten</summary><p class="field-hint">Den Installer auf den Teacher übertragen und dort mit lokalem sudo ausführen. Danach „Teacher-Zugang prüfen“ wählen. Die Einrichtung wird bei erfolgreicher Prüfung automatisch ausgeblendet. Der Teacher bleibt bei der Auswahl aller Schülerclients ausgenommen.</p></details>
           </div>
         </article>

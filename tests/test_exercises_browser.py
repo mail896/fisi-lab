@@ -3,7 +3,7 @@ import json
 import os
 from copy import deepcopy
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, mkdtemp
 import unittest
 from urllib.parse import urlparse
 
@@ -16,14 +16,24 @@ BASE=fixtures.BASE
 expect=fixtures.expect if fixtures.sync_playwright else None
 
 
+_default_screenshots = None
+
+
 def artifact_path(path):
-    target = Path(os.environ.get('LAB_SCREENSHOTS', '.checks')) / Path(path).relative_to('.checks')
+    global _default_screenshots
+    if _default_screenshots is None and not os.environ.get('LAB_SCREENSHOTS'):
+        _default_screenshots = mkdtemp(prefix='fisi-lab-test-screenshots-')
+    target = Path(os.environ.get('LAB_SCREENSHOTS') or _default_screenshots) / Path(path).relative_to('.checks')
     target.parent.mkdir(parents=True, exist_ok=True)
     return target
 
 
 @unittest.skipUnless(fixtures.sync_playwright,'Optional local browser runtime')
 class ExerciseBrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        fixtures.start_browser(cls)
+
     def setUp(self):
         fixtures.BrowserWorkflowTests.setUp(self)
         self.store=Exercises(Path(self.enterContext(TemporaryDirectory())))

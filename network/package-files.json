@@ -22,8 +22,6 @@
   "example-manifest.json",
   "package-files.json",
   "plan.py",
-  "prototype/dialog.ui",
-  "prototype/preview.py",
   "requirements.json",
   "security/10-cisco-lab-network.rules",
   "security/__init__.py",

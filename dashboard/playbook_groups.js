@@ -140,7 +140,7 @@ el('group-form').addEventListener('submit', async event => {
     await loadGroups(); el('group-choice').value = row.id; selectGroup();
     el('group-message').textContent = 'Gruppe gespeichert. Für Neuinstallationen und eingerichtete Clients verfügbar.';
   } catch (error) { el('group-message').textContent = error.message; }
-  finally { groupPending = false; renderGroupModules(); groupButtons(); }
+  finally { groupPending = false; renderGroupModules(); renderGroupTargets(); groupButtons(); }
 });
 el('group-delete').addEventListener('click', () => {
   const identity = el('group-choice').value;

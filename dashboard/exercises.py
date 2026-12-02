@@ -260,6 +260,8 @@ class Exercises:
         for path in (self.directory, self.directory/'tasks', self.directory/'templates'):
             path.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.lock = threading.RLock()
+        self._task_refs = None
+        self._task_refs_stamp = None
         # Unsaved previews are bounded and private to their authenticated author.
         self.drafts = OrderedDict()
         self.student_drafts = OrderedDict()
@@ -283,6 +285,8 @@ class Exercises:
                 output.flush()
                 os.fsync(output.fileno())
                 os.replace(temporary, directory/(row['id']+'.json'))
+                if kind == 'tasks':
+                    self._task_refs = None
             finally:
                 temporary.unlink(missing_ok=True)
 
@@ -307,15 +311,28 @@ class Exercises:
             return dict(paginate(dict(runs=[]), page), templates=templates, defaults=self.defaults(),
                         deletion=dict(count=0, token='', scope='own'))
         with self.lock:
-            tasks = [json.loads(p.read_text()) for p in (self.directory/'tasks').glob('*.json')]
-            tasks.sort(key=lambda row: (row['created'], row['id']), reverse=True)
-            page_data = paginate(dict(runs=tasks), page)
-            rows = [dict({key: row[key] for key in ('id', 'title', 'created', 'author', 'options')},
-                         label=self.label(row), editable=self.editable(row, user),
-                         **self.summary(row)) for row in page_data['runs']]
+            # Atomic replacements change the directory stamp. Reuse compact metadata
+            # across page turns and read complete records only on the visible page.
+            tasks_dir = self.directory/'tasks'
+            stamp = tasks_dir.stat().st_mtime_ns
+            if self._task_refs is None or stamp != self._task_refs_stamp:
+                refs = []
+                for path in tasks_dir.glob('*.json'):
+                    row = json.loads(path.read_text())
+                    refs.append({key: row[key] for key in ('id', 'created', 'owner')})
+                refs.sort(key=lambda row: (row['created'], row['id']), reverse=True)
+                self._task_refs, self._task_refs_stamp = refs, stamp
+            refs = self._task_refs
+            page_data = paginate(dict(runs=refs), page)
+            rows = []
+            for ref in page_data['runs']:
+                row = self.read('tasks', ref['id'])
+                rows.append(dict({key: row[key] for key in ('id', 'title', 'created', 'author', 'options')},
+                                 label=self.label(row), editable=self.editable(row, user),
+                                 **self.summary(row)))
             templates = [self.public(json.loads(p.read_text()), user) for p in (self.directory/'templates').glob('*.json')]
             templates.sort(key=lambda row: row['title'].casefold())
-            deletion=self.delete_preview(user, tasks)
+            deletion=self.delete_preview(user, refs)
             # Summaries contain no device/configuration trees or hidden families.
             page_data['runs'] = rows
             return dict(page_data, templates=templates, defaults=self.defaults(), deletion=deletion)
@@ -490,6 +507,8 @@ class Exercises:
             if not self.editable(row, user):
                 raise PermissionError('Nur eigene Einträge können entfernt werden.')
             (self.directory/kind/(identity+'.json')).unlink()
+            if kind == 'tasks':
+                self._task_refs = None
 
     def deletable(self, user, rows=None):
         if rows is None:
@@ -514,4 +533,5 @@ class Exercises:
             if not hmac.compare_digest(preview['token'],token):
                 raise ValueError('Die Sammlung hat sich geändert. Bitte neu laden und erneut bestätigen.')
             for identity in ids:(self.directory/'tasks'/(identity+'.json')).unlink()
+            self._task_refs = None
             return dict(deleted=preview['count'])

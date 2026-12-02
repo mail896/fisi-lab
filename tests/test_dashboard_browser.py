@@ -16,8 +16,23 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = 'http://lab.test/cisco-lab'
 
 
+def start_browser(cls):
+    cls.playwright = sync_playwright().start()
+    cls.addClassCleanup(cls.playwright.stop)
+    cls.browser = cls.playwright.chromium.launch(headless=True)
+    cls.addClassCleanup(cls.browser.close)
+
+
 @unittest.skipUnless(sync_playwright, 'Optional project-local Playwright is not on PYTHONPATH')
 class BrowserWorkflowTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        start_browser(cls)
+
+    def test_browser_is_shared_by_class_with_a_fresh_context(self):
+        self.assertIs(self.browser, type(self).browser)
+        self.assertIsNot(self.context, self.browser)
+
     def test_named_playbook_group_save_sort_execute_log_and_fresh_selection(self):
         self.page.goto(BASE+'/playbooks')
         self.page.locator('#group-name').fill('Netzwerkunterricht')
@@ -28,6 +43,7 @@ class BrowserWorkflowTests(unittest.TestCase):
         expect(self.page.locator('#group-message')).to_contain_text('Gruppe gespeichert')
         self.assertEqual(self.groups['groups'][0]['steps'],['firefox','serial'])
         expect(self.page.locator('#group-start')).to_be_disabled()
+        expect(self.page.locator('#group-targets input[value="LAB-08B"]')).to_be_enabled(timeout=1000)
         self.page.locator('#group-targets input[value="LAB-08B"]').check()
         self.page.locator('#group-start').click()
         expect(self.page.locator('#catalog-confirm-text')).to_contain_text('Netzwerkunterricht')
@@ -62,11 +78,8 @@ class BrowserWorkflowTests(unittest.TestCase):
         self.assertEqual(self.errors,[])
 
     def setUp(self):
-        self.playwright = sync_playwright().start()
-        self.addCleanup(self.playwright.stop)
-        self.browser = self.playwright.chromium.launch(headless=True)
-        self.addCleanup(self.browser.close)
         self.context = self.browser.new_context(viewport={'width': 1360, 'height': 1000})
+        self.addCleanup(self.context.close)
         self.page = self.context.new_page()
         self.errors = []
         self.page.on('pageerror', lambda error: self.errors.append(str(error)))
@@ -191,7 +204,7 @@ class BrowserWorkflowTests(unittest.TestCase):
                                          outcome='denied',reason='not_collegium',role=None)],retention_days=90,limit=200)
             elif path == '/api/task-log':
                 data = dict(records=[dict(time='2026-11-25T09:15:00+00:00',generator='linux',action='export_zip',task='c'*32,
-                                         detail='Linux-Netzwerkdiagnose · Team 1',account='student.test',name='Testschueler',role='student')],
+                                         account='student.test',name='Testschueler',role='student')],
                             retention_days=90,limit=200)
             elif path == '/api/intake/read':
                 self.assertTrue(payload['image_confirmed'])
@@ -336,6 +349,7 @@ class BrowserWorkflowTests(unittest.TestCase):
             body = file.read_text().replace('__BASE_PATH__', '/cisco-lab').replace('__CONTROLLER_LABEL__', 'APP-Server')
             from dashboard.server import FOOTER,THEME_SCRIPT,THEME_STYLESHEET,THEME_PICKER
             body=body.replace('__THEME_SCRIPT__',THEME_SCRIPT).replace('__THEME_STYLESHEET__',THEME_STYLESHEET).replace('__THEME_PICKER__',THEME_PICKER)
+            body=body.replace('__TRAINER_STYLE__','').replace('__TRAINER_SCRIPTS__','')
             body = body.replace('__ROLE__', self.role).replace('__CSRF__', 'fixture-csrf')
             body = body.replace('__SESSION_LABEL__', 'Testperson · '+('Lesezugriff' if self.role == 'reader' else 'Administrator'))
             body = body.replace('__SESSION_ACTION__', '').replace('__FOOTER__', FOOTER)
@@ -653,7 +667,7 @@ class BrowserWorkflowTests(unittest.TestCase):
         self.page.locator('[data-software-add="gimp"]').check()
         self.page.locator('[data-software-host="LAB-08A"]').check()
         expect(self.page.locator('#software-plan')).to_be_enabled()
-        self.page.wait_for_timeout(2700)
+        self.page.wait_for_function("backgroundPolls.get('software')?.pending === false && softwareFreeRunningPolls > 1")
         self.assertFalse(self.page.evaluate('backgroundPolls.get("software")?.pending || false'))
         self.assertEqual(self.errors,[])
 
@@ -1206,7 +1220,7 @@ class BrowserWorkflowTests(unittest.TestCase):
         expect(self.page.locator('#login-log-rows')).to_contain_text('Weder Kollegium noch Schülerrolle')
         expect(self.page.locator('#task-log-rows')).to_contain_text('Testschueler')
         expect(self.page.locator('#task-log-rows')).to_contain_text('Lösung exportiert')
-        expect(self.page.locator('#task-log-rows')).to_contain_text('Fehlersuche im Netz · Linux-Netzwerkdiagnose · Team 1')
+        expect(self.page.locator('#task-log-rows')).to_contain_text('Fehlersuche im Netz · ' + 'c'*32)
         self.assertFalse(self.errors,self.errors)
 
     def test_all_fresh_active_jobs_stay_visible_and_only_completed_history_is_paged(self):

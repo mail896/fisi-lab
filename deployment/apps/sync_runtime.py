@@ -10,10 +10,11 @@ import runpy
 
 SOURCE = Path(__file__).resolve().parents[2]
 TARGET = Path('/opt/cisco-lab')
-FILES = (
+EXPLICIT_FILES = (
     'action_plugins/cisco_lab_files.py',
     'library/cisco_lab_files.py',
     'roles/lab_network/tasks/install.yml',
+    'roles/lab_network/tasks/main.yml',
     'network/broker/preflight.py',
     'network/broker/service.py',
     'network/security/lab_request.py',
@@ -30,6 +31,7 @@ FILES = (
     'tasks/reboot-pci.yml',
     'grub-reboot-pci.yml',
     'fresh-client.yml',
+    'dashboard-pilot.yml',
     'software-install.yml',
     'tasks/software-install.yml',
     'bootstrap-client.yml',
@@ -94,6 +96,9 @@ FILES = (
     'dashboard/operation_lock.py',
     'dashboard/pagination.py',
     'dashboard/deploy.py',
+    'dashboard/greeter_refresh.py',
+    'dashboard/appearance-current.py',
+    'dashboard/appearance-tasks.yml',
     'dashboard/intake.py',
     'dashboard/ansible_passwords.py',
     'dashboard/collect_device.py',
@@ -121,6 +126,15 @@ FILES = (
     'deployment/apps/verify_backup.py',
     'deployment/apps/check_runtime.py',
 )
+# Active playbooks read role files through role_path and package the entire
+# network tree. Keep those dependency trees together when a new file is added.
+DEPENDENCY_FILES = tuple(
+    sorted(path.relative_to(SOURCE).as_posix()
+           for directory in ('dashboard', 'maintenance', 'network', 'roles', 'tasks', 'files')
+           for path in (SOURCE / directory).rglob('*')
+           if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc')
+)
+FILES = tuple(dict.fromkeys(EXPLICIT_FILES + DEPENDENCY_FILES))
 RETIRED_TIMER = 'maintenance/systemd/cisco-lab-maintenance.timer'
 TEACHER_INSTALLER = 'deployment/teacher/teacher-installer.py'
 RETIRED_TIMER_SHA256 = '0d4ab71a8dff830f3d3c17cf1b880c848442a7d3537b0d7ab024826c0fb8a47a'
@@ -128,7 +142,7 @@ RETIRED_TIMER_SHA256 = '0d4ab71a8dff830f3d3c17cf1b880c848442a7d3537b0d7ab024826c
 
 def regular_root_file(path):
     info = path.lstat()
-    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_gid != 0:
+    if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_gid != 0 or info.st_mode & 0o022:
         raise ValueError(f'LAB-Runtime-Datei nicht rootgeschützt: {path}')
 
 

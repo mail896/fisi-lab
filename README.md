@@ -84,7 +84,7 @@ Eigene Abläufe aus vorhandenen Bausteinen. Unter Playbooks eine Gruppe benennen
 
 ### Wartung
 
-Zentrale Planung mit nachvollziehbaren Ergebnissen. APP plant die Abendwartung Montag bis Freitag im Startfenster 18–20 Uhr Europe/Berlin. Auf den Schülerclients gibt es dafür keinen zweiten lokalen Zeitplan. Der Controller berücksichtigt registrierte Geräte und kann ausgeschaltete Geräte per WOL anfordern.
+Zentrale Planung mit nachvollziehbaren Ergebnissen. APP plant die Abendwartung einmal wöchentlich samstags im Startfenster 18–20 Uhr Europe/Berlin. Auf den Schülerclients gibt es dafür keinen zweiten lokalen Zeitplan. Der Controller berücksichtigt registrierte Geräte und kann ausgeschaltete Geräte per WOL anfordern.
 
 ### Desktopbilder
 

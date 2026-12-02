@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import threading
 import urllib.parse
 
 from dashboard.appearance import Appearance, MAX_FILE as MAX_IMAGE_UPLOAD
@@ -55,6 +56,37 @@ from dashboard.cli_exercises import CliExercises
 from dashboard import cli_exercise_outputs
 from dashboard.targets import HOSTS
 from dashboard.client_report import Dashboard
+
+
+class LimitedHTTPServer(ThreadingHTTPServer):
+    """Reject overload before spawning another request worker."""
+    max_workers = 64
+
+    def server_bind(self):
+        self.worker_slots = threading.BoundedSemaphore(self.max_workers)
+        super().server_bind()
+
+    def process_request(self, request, client_address):
+        if not self.worker_slots.acquire(blocking=False):
+            try:
+                body = 'Bitte kurz erneut versuchen.\n'.encode('utf-8')
+                request.sendall(b'HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: '
+                                + str(len(body)).encode('ascii') + b"\r\nRetry-After: 2\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n" + body)
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.worker_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.worker_slots.release()
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = {
@@ -166,7 +198,13 @@ def read_credential(path):
     return b'lab-admin:' + password
 
 
-class Handler(BaseHTTPRequestHandler):
+class OptionalRoutes:
+    """Extension point for private routes in the local working copy."""
+
+
+
+
+class Handler(OptionalRoutes, BaseHTTPRequestHandler):
     # Bounds stalled request bodies and uploads, not the total transfer duration.
     timeout = 30
 
@@ -357,6 +395,7 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
 
+
     def _csrf(self):
         if getattr(self, 'session', None) and not same(self.headers.get('X-CSRF-Token'), self.session['csrf']):
             self._json(403, {'error': 'Die Sicherheitsprüfung ist abgelaufen. Bitte die Seite neu laden.'})
@@ -389,6 +428,12 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, json.dumps(data, ensure_ascii=False).encode(), 'application/json; charset=utf-8')
 
     def do_HEAD(self):
+        base = getattr(self.server, 'base_path', '')
+        route = urllib.parse.urlsplit(self.path).path
+        if base and route.startswith(base + '/'):
+            route = route[len(base):]
+        if route.startswith('/api/') or route in ('/oidc/login', '/oidc/callback', '/local'):
+            return self._json(405, {'error': 'HEAD ist für diese Route nicht verfügbar.'})
         self.do_GET()
 
     def do_GET(self):
@@ -523,10 +568,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 if self.path.endswith('/setup'):
                     return self._send(200, teacher_installer(), 'text/x-python; charset=utf-8',
-                                      headers=[('Content-Disposition', 'attachment; filename="cisco-lab-teacher-setup.py"')])
+                                      headers=[('Content-Disposition', 'attachment; filename="FISI-LAB-Teacher-Setup.py"')])
                 if self.path.endswith('/cleanup'):
                     return self._send(200, teacher_script('retire_legacy.py'), 'text/x-python; charset=utf-8',
-                                      headers=[('Content-Disposition', 'attachment; filename="cisco-lab-teacher-cleanup.py"')])
+                                      headers=[('Content-Disposition', 'attachment; filename="FISI-LAB-Teacher-Cleanup.py"')])
                 from maintenance import teacher_controller
                 return self._json(200, {'configuration': teacher_controller.configuration(),
                                         'runs': teacher_controller.history()[:10]})
@@ -643,7 +688,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(404 if isinstance(error, FileNotFoundError) else 400,
                                   {'error': str(error) if isinstance(error, ValueError) else 'Sicherungsdownload nicht verfügbar.'})
         if self.path == '/api/backup':
-            return self._json(200, paginate(self.server.backups.state(limit=None if self.history_page else 20), self.history_page))
+            return self._json(200, self.server.backups.state(page=self.history_page))
         if self.path == '/api/intake' and self.server.provision.intake:
             return self._json(200, self.server.provision.intake.state())
         if self.path == '/api/room':
@@ -928,7 +973,8 @@ def main():
     parser.add_argument('--https-host', help='DNS-Name des lokalen HTTPS-Reverse-Proxys')
     parser.add_argument('--state-dir', type=Path, required=True)
     parser.add_argument('--base-path', default='', help='Öffentlicher URL-Prefix, z.B. /fisi-lab')
-    parser.add_argument('--backup-profile', choices=('teacher', 'apps'), default='teacher')
+    parser.add_argument('--backup-profile', choices=('teacher', 'apps'), default='apps',
+                        help='APP mit OIDC (Standard); Legacy-Lokalzugang nur mit ausdrücklichem teacher-Profil')
     args = parser.parse_args()
     if args.base_path and not re.fullmatch(r'/[a-z0-9]+(?:-[a-z0-9]+)*', args.base_path):
         parser.error('--base-path muss ein einfacher absoluter URL-Prefix sein.')
@@ -944,7 +990,18 @@ def main():
         parser.error('Zustandsverzeichnis muss ausschließlich dem Dienstkonto gehören.')
     password = state_dir / 'passwort'
     oidc_path = ROOT / 'local-private/oidc.json'
-    auth = Auth(state_dir / 'auth', oidc_configuration(oidc_path, args.https_host, args.base_path)) if args.backup_profile == 'apps' and oidc_path.exists() else None
+    if args.backup_profile == 'apps':
+        if not oidc_path.is_file():
+            parser.error('APP-Profil benötigt eine gültige OIDC-Konfiguration; lokaler Login ist nur im Teacher-Profil möglich.')
+        try:
+            settings = oidc_configuration(oidc_path, args.https_host, args.base_path)
+            if settings['local_login_enabled']:
+                parser.error('APP-Profil erlaubt keinen lokalen Login; OIDC local_login_enabled muss false sein.')
+            auth = Auth(state_dir / 'auth', settings)
+        except (OSError, ValueError, KeyError) as error:
+            parser.error('APP-Profil benötigt eine gültige OIDC-Konfiguration: ' + str(error))
+    else:
+        auth = None
     dashboard = Dashboard(args.report.expanduser(), args.lab08b_known_hosts,
                           state_dir / 'client-report-revision')
     with (state_dir / 'server.lock').open('a') as lock:
@@ -957,7 +1014,7 @@ def main():
                 read_credential(password)
         except (OSError, ValueError):
             parser.error('Passwortdatei ist nicht lesbar, nicht privat oder enthält kein gültiges Passwort.')
-        with ThreadingHTTPServer(('127.0.0.1', args.port), Handler) as server:
+        with LimitedHTTPServer(('127.0.0.1', args.port), Handler) as server:
             server.dashboard = dashboard
             server.appearance = Appearance(state_dir / 'appearance')
             server.deployments = Deployments(state_dir / 'deploys', args.lab08b_known_hosts, server.appearance)
@@ -975,7 +1032,7 @@ def main():
             server.presence = Presence()
             server.password_path = password
             server.auth = auth
-            server.task_audit = TaskAudit(auth.directory / 'task-audit') if auth else None
+            server.task_audit = TaskAudit((auth.directory if auth else state_dir) / 'task-audit')
             server.https_host = args.https_host
             server.base_path = args.base_path
             if args.backup_profile == 'apps' and not (state_dir/'software/catalog.sqlite').is_file():

@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from dashboard import auth
 from dashboard.server import Handler
 from dashboard import server
+from tests.loopback_ports import server_in_range
 
 OWNER = '11111111-1111-4111-8111-111111111111'
 READER = '22222222-2222-4222-8222-222222222222'
@@ -610,7 +611,7 @@ class SessionAndRouteTests(unittest.TestCase):
         self.assertNotIn('fixture-private-code',output.getvalue());self.assertNotIn('state=',output.getvalue())
 
     def test_real_http_redirect_cookies_roles_and_logout(self):
-        server = ThreadingHTTPServer(('127.0.0.1', 9702), Handler)
+        server = server_in_range(ThreadingHTTPServer, Handler)
         server.auth = self.auth; server.base_path = '/cisco-lab';server.https_host = 'lab-app.example.org'
         server.password_path = self.password;server.backups = SimpleNamespace(profile='apps')
         server.dashboard = Mock();server.dashboard.refresh.return_value = True

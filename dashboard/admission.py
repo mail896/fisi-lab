@@ -122,7 +122,7 @@ class Bootstrap:
                 continue
         return available
 
-    def start(self, host, fingerprint, ssh_password, sudo_password, confirmed, save, now):
+    def start(self, host, fingerprint, ssh_password, sudo_password, confirmed, save, now, *, lock_held=False):
         passwords = (ssh_password, sudo_password)
         if (confirmed is not True or not isinstance(fingerprint, str) or not FINGERPRINT.fullmatch(fingerprint)
                 or any(not isinstance(value, str) or not 0 < len(value.encode()) <= 256
@@ -131,7 +131,7 @@ class Bootstrap:
             raise ValueError('Bestätigten ED25519-Fingerabdruck und gültige Einmalpasswörter eingeben.')
         if reserved(host):
             raise ValueError(host + ' ist für die Wartung reserviert.')
-        if not self.lock.acquire(blocking=False):
+        if not lock_held and not self.lock.acquire(blocking=False):
             return None
         try:
             data = self.hardware(host)
@@ -143,7 +143,8 @@ class Bootstrap:
             threading.Thread(target=self.run, args=(run, data, pin, passwords, save, now), daemon=True).start()
             return dict(run)
         except BaseException:
-            self.lock.release()
+            if not lock_held:
+                self.lock.release()
             raise
 
     def run(self, run, data, pin, passwords, save, now, *, release_lock=True):

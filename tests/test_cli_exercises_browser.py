@@ -18,6 +18,10 @@ SHOTS = os.environ.get('LAB_SCREENSHOTS')
 
 @unittest.skipUnless(fixtures.sync_playwright, 'Optional local browser runtime')
 class CliExerciseBrowserTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        fixtures.start_browser(cls)
+
     def setUp(self):
         fixtures.BrowserWorkflowTests.setUp(self)
         self.store = CliExercises(Path(self.enterContext(TemporaryDirectory())))
@@ -75,6 +79,7 @@ class CliExerciseBrowserTests(unittest.TestCase):
         self.page.locator('input[name=cli-theme][value=adressierung]').check()
         self.page.locator('#cli-ipv6').check()
         expect(self.page.locator('#cli-fault option[value=ipv6_missing]')).to_have_count(1)
+        self.page.locator('#cli-fault').select_option('path_loop')
         self.page.locator('#cli-teams').select_option('3')
         expect(self.page.locator('#cli-team-names input')).to_have_count(3)
         self.page.locator('#cli-team-names input').first.fill('Mia & Jonas')
@@ -83,8 +88,8 @@ class CliExerciseBrowserTests(unittest.TestCase):
         expect(self.page.locator('#cli-meta')).to_contain_text('Ungespeicherte Vorschau')
         expect(self.page.locator('#cli-preview-name')).to_have_text('Mia & Jonas')
         expect(self.page.locator('.cli-terminal').first).to_be_visible()
-        # Wait for the rendered terminals instead of counting during rendering.
-        expect(self.page.locator('.cli-terminal').nth(2)).to_be_attached()
+        # A routing loop has exactly two diagnostic outputs at this level.
+        expect(self.page.locator('.cli-terminal')).to_have_count(2)
         expect(self.page.locator('#cli-solution')).to_be_hidden()
         self.assertEqual(self.store.state(self.user)['pagination']['total'], 0)
         self.shot('02-vorschau.png')

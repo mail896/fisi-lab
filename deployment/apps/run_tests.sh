@@ -16,4 +16,9 @@ if [ -d "$browser/python/playwright" ]; then
     PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-$browser/ms-playwright}"
     export PYTHONPATH PLAYWRIGHT_BROWSERS_PATH
 fi
-PYTHONDONTWRITEBYTECODE=1 exec "$python" -B -m unittest discover -s tests -t . "$@"
+if [ -z "${LAB_SCREENSHOTS:-}" ]; then
+    LAB_SCREENSHOTS=$(mktemp -d "${TMPDIR:-/tmp}/fisi-lab-test-screenshots.XXXXXXXX")
+    export LAB_SCREENSHOTS
+    trap 'rm -rf -- "$LAB_SCREENSHOTS"' EXIT
+fi
+PYTHONDONTWRITEBYTECODE=1 "$python" -B -m unittest discover -s tests -t . "$@"

@@ -113,7 +113,7 @@ class PrefixTests(unittest.TestCase):
         with patch('dashboard.server.teacher_script', return_value=b'reviewed cleanup'):
             handler.do_GET()
         self.assertEqual(handler._send.call_args.args[:2], (200, b'reviewed cleanup'))
-        self.assertIn(('Content-Disposition', 'attachment; filename="cisco-lab-teacher-cleanup.py"'), handler._send.call_args.kwargs['headers'])
+        self.assertIn(('Content-Disposition', 'attachment; filename="FISI-LAB-Teacher-Cleanup.py"'), handler._send.call_args.kwargs['headers'])
 
     def test_only_fixed_public_login_assets_bypass_authentication_and_allow_caching(self):
         for path, kind in (('/assets/cisco-lab.svg', 'image/svg+xml'),

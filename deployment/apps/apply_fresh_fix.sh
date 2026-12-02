@@ -27,22 +27,30 @@ finish() {
   status=$?
   trap - EXIT
   if (( status != 0 && stopped == 1 )); then
+    restore_failed=0
+    systemctl stop cisco-lab-controller.timer cisco-lab-dashboard.service || restore_failed=1
     for name in "${files[@]}"; do
       if [[ -f $backup_dir/$name ]]; then
-        cp -p -- "$backup_dir/$name" "$runtime_root/$name"
+        cp -p -- "$backup_dir/$name" "$runtime_root/$name" || restore_failed=1
       else
-        rm -f -- "$runtime_root/$name"
+        rm -f -- "$runtime_root/$name" || restore_failed=1
       fi
     done
     if (( retired_present == 1 )); then
-      cp -p -- "$backup_dir/$retired_timer" "$runtime_root/$retired_timer"
+      cp -p -- "$backup_dir/$retired_timer" "$runtime_root/$retired_timer" || restore_failed=1
     fi
     if [[ -f $backup_dir/$teacher_installer ]]; then
-      cp -p -- "$backup_dir/$teacher_installer" "$runtime_root/$teacher_installer"
+      cp -p -- "$backup_dir/$teacher_installer" "$runtime_root/$teacher_installer" || restore_failed=1
     fi
-  fi
-  if (( stopped == 1 )); then
-    systemctl start cisco-lab-dashboard.service cisco-lab-controller.timer
+    if (( restore_failed == 0 )) &&
+       systemctl start cisco-lab-dashboard.service cisco-lab-controller.timer &&
+       systemctl is-active --quiet cisco-lab-dashboard.service &&
+       systemctl is-active --quiet cisco-lab-controller.timer; then
+      echo 'Vorherige LAB-Runtime wiederhergestellt und geprüft.' >&2
+    else
+      echo "Rückfall-Runtime nicht gesund; Sicherung bleibt zur manuellen Prüfung: $backup_dir" >&2
+      exit 1
+    fi
   fi
   rm -r -- "$backup_dir"
   exit "$status"
@@ -73,7 +81,7 @@ systemctl stop cisco-lab-controller.timer cisco-lab-dashboard.service
 stopped=1
 python3 -B "$source_root/deployment/apps/sync_runtime.py"
 systemctl start cisco-lab-dashboard.service cisco-lab-controller.timer
-stopped=0
 systemctl is-active --quiet cisco-lab-dashboard.service
 systemctl is-active --quiet cisco-lab-controller.timer
 systemctl show -p ActiveState -p UnitFileState cisco-lab-dashboard.service cisco-lab-controller.timer
+stopped=0

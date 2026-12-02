@@ -350,9 +350,15 @@ class OutputTests(unittest.TestCase):
 
 
 class CliRouteTests(unittest.TestCase):
-    setUp = auth_fixtures.SessionAndRouteTests.setUp
+    def setUp(self):
+        auth_fixtures.SessionAndRouteTests.setUp(self)
+        from dashboard.login_audit import TaskAudit
+        self.audit = TaskAudit(self.root/'task-audit')
     login = auth_fixtures.SessionAndRouteTests.login
-    handler = auth_fixtures.SessionAndRouteTests.handler
+    def handler(self, *args, **kwargs):
+        h = auth_fixtures.SessionAndRouteTests.handler(self, *args, **kwargs)
+        h.server.task_audit = self.audit
+        return h
 
     def test_reader_can_create_and_export_with_auth_and_csrf_and_cannot_set_standard(self):
         sid, session = self.login('reader')

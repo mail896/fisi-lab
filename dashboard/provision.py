@@ -264,11 +264,11 @@ class Provision:
         threading.Thread(target=self.install_batch, args=(runs,), daemon=True).start()
         return {'runs': [dict(run) for run in runs]}
 
-    def bootstrap_start(self, host, fingerprint, ssh_password, sudo_password, confirmed):
+    def bootstrap_start(self, host, fingerprint, ssh_password, sudo_password, confirmed, *, lock_held=False):
         if not isinstance(host, str) or host not in LAB_TARGETS:
             raise ValueError('Bitte einen LAB-Client wählen.')
         return self.bootstrap.start(host, fingerprint, ssh_password, sudo_password, confirmed,
-                                    self.save, self.now)
+                                    self.save, self.now, lock_held=lock_held)
 
     def install_batch(self, runs):
         try:

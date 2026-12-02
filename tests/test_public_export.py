@@ -1,11 +1,32 @@
 """Public-source boundary checks use synthetic data and disclose no secrets."""
 import unittest
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from deployment.prepare_public_export import public_content, public_path, validate_files
+from deployment.check_public_tree import check
 from deployment.public_profile import sanitize, validate_profile
 
 
 class PublicExportTests(unittest.TestCase):
+    def test_future_private_trainer_filename_is_excluded_and_rejected(self):
+        token = 'pruefungs' + 'trainer'
+        for name in ('dashboard/' + token + '_neu.py', 'dashboard/components/' + token + '_future.js',
+                     'dashboard/' + token + '/future.py',
+                     'tests/test_' + token + '_future.py'):
+            with self.subTest(name=name):
+                self.assertFalse(public_path(name))
+                with self.assertRaisesRegex(ValueError, 'Unzulässiger öffentlicher Pfad'):
+                    validate_files({name: b'harmless synthetic file'})
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'dashboard').mkdir()
+            (root / 'dashboard' / (token + '_future.py')).write_text('synthetic = True\n')
+            subprocess.run(['git', 'init', '-q', str(root)], check=True)
+            subprocess.run(['git', '-C', str(root), 'add', '.'], check=True)
+            with self.assertRaisesRegex(ValueError, 'Unzulässiger öffentlicher Pfad'):
+                check(root, staged=True)
     def test_private_profile_replaces_literals_and_regexes_without_touching_source(self):
         old='10.'+'9.8.'
         profile=dict(preserve=['editor@example.org'],replace={old:'203.0.113.'},files={},forbidden=[old])

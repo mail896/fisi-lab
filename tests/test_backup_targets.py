@@ -18,6 +18,7 @@ from dashboard import backup
 from dashboard.deploy import Deployments
 from dashboard.server import Handler
 from maintenance.preview import BERLIN
+from tests.loopback_ports import server_in_range
 
 
 class BackupTargetTests(unittest.TestCase):
@@ -33,6 +34,7 @@ class BackupTargetTests(unittest.TestCase):
         self.manager=backup.Backups(self.home/'state/backup',SimpleNamespace(lock=self.lock,validate_id=Deployments.validate_id),self.home/'state',profile='apps')
         self.manager.transfer_ready=Mock(return_value=True)
         self.uploads=[];self.manifests=[]
+        self.tar_calls=[]
         self.manager.apps_upload=Mock(side_effect=lambda path,digest:self.uploads.append((path.read_bytes(),digest)))
 
     def run_fixture(self, targets, error=False):
@@ -40,6 +42,7 @@ class BackupTargetTests(unittest.TestCase):
             def __init__(inner,target,args,**kwargs):inner.target,inner.args=target,args
             def start(inner):inner.target(*inner.args)
         def source(args,**kwargs):
+            self.tar_calls.append(args)
             manifest=next(self.manager.directory.glob('restore-info-*/restore-manifest.json'))
             self.manifests.append(json.loads(manifest.read_text()))
             process=Mock();process.stdout=io.BytesIO(b'fixture tar');process.wait.return_value=0
@@ -87,6 +90,7 @@ class BackupTargetTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.manager.start(targets=['mac'])
         self.assertEqual(self.run_fixture(['download'])['status'],'finished')
 
+
     def test_failed_mac_does_not_hide_local_or_download_success(self):
         run=self.run_fixture(['apps','mac','download'],error=True)
         self.assertEqual(run['status'],'failed');self.assertTrue(run['data_copy'])
@@ -122,6 +126,23 @@ class BackupTargetTests(unittest.TestCase):
             self.assertEqual(saved.read('RESTORE.txt'),b'LAB restore guide fixture')
             self.assertNotIn(self.manager.key.read_bytes(),output.data)
 
+    def test_history_page_turn_reuses_cached_snapshot_metadata(self):
+        self.archive('a')
+        self.archive('b')
+        self.manager.history(limit=None)
+        with patch.object(Path, 'read_text', side_effect=AssertionError('history reread every file')):
+            self.assertEqual(len(self.manager.history(limit=1)), 1)
+            self.assertEqual(len(self.manager.history(limit=None)), 2)
+
+    def test_backup_page_prueft_download_nur_fuer_sichtbare_lauefe(self):
+        for i in range(12):
+            self.archive(f'{i:x}')
+        with patch.object(self.manager, 'download_available', wraps=self.manager.download_available) as check:
+            state = self.manager.state(page=2)
+        self.assertEqual(state['pagination']['total'], 12)
+        self.assertEqual(len(state['runs']), 2)
+        self.assertEqual(check.call_count, 3)  # two visible runs and the persistent latest card
+
     def test_download_rejects_traversal_symlinks_nonprivate_and_expired_cache(self):
         run,path=self.archive()
         for value in ('../recovery-key','x','a'*31+'z'):
@@ -142,7 +163,7 @@ class BackupTargetTests(unittest.TestCase):
     def test_real_http_zip_requires_login_has_private_headers_and_finishes_stream(self):
         run,_=self.archive()
         password=self.root/'passwort';password.write_text('fixture-only');password.chmod(0o600)
-        server=ThreadingHTTPServer(('127.0.0.1',9703),Handler)
+        server=server_in_range(ThreadingHTTPServer,Handler)
         server.auth=None;server.password_path=password;server.base_path='/cisco-lab';server.https_host=None;server.backups=self.manager
         worker=threading.Thread(target=server.serve_forever,daemon=True);worker.start()
         self.addCleanup(server.server_close);self.addCleanup(server.shutdown)
@@ -152,15 +173,14 @@ class BackupTargetTests(unittest.TestCase):
             try:
                 connection.request(method,'/cisco-lab/api/backup/download/'+run['id'],headers={'Authorization':credential} if authenticated else {})
                 response=connection.getresponse();body=response.read()
-                self.assertEqual(response.status,200 if authenticated else 401)
+                self.assertEqual(response.status,405 if method=='HEAD' else 200 if authenticated else 401)
                 self.assertEqual(response.getheader('Cache-Control'),'no-store')
-                if authenticated:
+                if authenticated and method=='GET':
                     self.assertEqual(response.getheader('Content-Type'),'application/zip')
                     self.assertIn('.zip',response.getheader('Content-Disposition'))
                     self.assertIn('FISI-LAB-APP-Konfiguration-', response.getheader('Content-Disposition'))
-                    if method=='GET':
-                        with zipfile.ZipFile(io.BytesIO(body)) as saved:self.assertIsNone(saved.testzip())
-                    else:self.assertEqual(body,b'')
+                    with zipfile.ZipFile(io.BytesIO(body)) as saved:self.assertIsNone(saved.testzip())
+                if method=='HEAD':self.assertEqual(body,b'')
             finally:connection.close()
 
     def test_retention_preserves_latest_mac_copy_when_latest_local_is_different(self):

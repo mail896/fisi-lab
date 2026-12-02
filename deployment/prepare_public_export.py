@@ -34,9 +34,6 @@ LOCAL_ONLY_DEPLOYMENT.add('tests/test_teacher_system_backup.py')
 # Der private Übungsbereich bleibt grundsätzlich vom öffentlichen Export ausgeschlossen.
 # Die Begriffe werden zusammengesetzt, damit dieses Skript sich nicht selbst als Fund meldet.
 _NAME = b'pruefungs' + b'trainer'
-LOCAL_ONLY_DEPLOYMENT.update({'dashboard/' + _NAME.decode() + suffix for suffix in ('.js', '.css', '_start.js', '_lernstand.py', '_feedback.py', '_mail.py', '_zugang.py', '_hinweis.py', '_zustimmungen.py', '_nutzung.py', '_zugriffe.py', '_specs.js', '_specs.py')})
-LOCAL_ONLY_DEPLOYMENT.add('tests/test_' + _NAME.decode() + '.py')
-LOCAL_ONLY_DEPLOYMENT.add('tests/test_' + _NAME.decode() + '_mail.py')
 PRIVATE_BLOCK = re.compile(rb'(?ms)^[^\n]*priv' + rb'at:' + _NAME + rb':anfang[^\n]*\n.*?^[^\n]*priv' + rb'at:' + _NAME + rb':ende[^\n]*\n')
 # Seit 30.11.2026 ist das sichtbare Wort mit Umlaut öffentlich erlaubt; Codebezüge (ASCII-Name, Marker)
 # und die Kammer-Abkürzung bleiben gesperrt.
@@ -51,6 +48,9 @@ SECRETS = (
 
 def public_path(name):
     path = PurePosixPath(name)
+    if path.parts and path.parts[0] in {'dashboard', 'tests'} and any(
+            _NAME.decode() in part.casefold() for part in path.parts[1:]):
+        return False
     if (name in LOCAL_ONLY_DEPLOYMENT or path.is_absolute() or '..' in path.parts or any(part in PRIVATE_PARTS for part in path.parts)
             or path.name in PRIVATE_NAMES or path.suffix in PRIVATE_SUFFIXES):
         return False

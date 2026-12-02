@@ -10,6 +10,7 @@ import re
 import shlex
 import sqlite3
 import subprocess
+import sys
 import threading
 import uuid
 
@@ -102,6 +103,7 @@ class Software:
     def refresh_catalog(self):
         if not self.catalog_guard.acquire(blocking=False):
             return False
+        run_id = uuid.uuid4().hex[:12]
         def build():
             temporary = self.directory/('catalog-'+uuid.uuid4().hex+'.sqlite')
             try:
@@ -139,7 +141,9 @@ class Software:
                 if result.returncode:
                     raise ValueError('Debian-Paketlisten konnten nicht eingelesen werden.')
                 temporary.replace(self.directory/'catalog.sqlite')
-            except (OSError,ValueError,subprocess.SubprocessError):
+            except (OSError,ValueError,subprocess.SubprocessError) as error:
+                # Only a stable diagnostic class; subprocess output and command lines can contain private data.
+                print(f'Software-Katalog Lauf {run_id}: {type(error).__name__}', file=sys.stderr, flush=True)
                 self.catalog_error = 'Debian-Paketlisten konnten nicht eingelesen werden. Vorhandener Katalog bleibt erhalten.'
             finally:
                 temporary.unlink(missing_ok=True)

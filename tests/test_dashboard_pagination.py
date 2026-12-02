@@ -63,7 +63,7 @@ class PaginationTests(unittest.TestCase):
     def test_paged_backup_api_uses_full_history_and_preserves_metadata(self):
         handler=prefix.PrefixTests().handler('/cisco-lab/api/backup/page/3')
         handler.server.backups=Mock(profile='apps')
-        handler.server.backups.state.return_value=dict(runs=[dict(id=i,status='finished') for i in range(35)],
+        handler.server.backups.state.return_value=dict(paginate(dict(runs=[dict(id=i,status='finished') for i in range(35)]),3),
             latest=dict(id=0),locations=dict(apps=dict(path='fixture')),transfer_available=True,mode='apps')
         handler.do_GET();status,data=handler._json.call_args.args
         self.assertEqual(status,200);self.assertEqual([row['id'] for row in data['runs']],list(range(20,30)))
@@ -71,7 +71,7 @@ class PaginationTests(unittest.TestCase):
         self.assertTrue(data['transfer_available'])
         self.assertEqual(data['latest']['id'],0)
         self.assertEqual(data['locations']['apps']['path'],'fixture')
-        handler.server.backups.state.assert_called_once_with(limit=None)
+        handler.server.backups.state.assert_called_once_with(page=3)
 
 
 if __name__=='__main__':unittest.main()

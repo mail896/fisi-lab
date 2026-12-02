@@ -24,6 +24,7 @@ from maintenance.package_history import unavailable
 CONFIG = ROOT/'local-private/maintenance-targets.json'
 PIN_DIRECTORY = ROOT/'local-private/maintenance-pins'
 STATE = Path.home()/'.local/state/cisco-lab-dashboard/maintenance'
+MAINTENANCE_TIMEOUT = 4 * 60 * 60
 
 PROBE = r'''
 import json, re, socket, subprocess, sys
@@ -243,10 +244,13 @@ def on_host(host, record, route, manual):
         if not manual and not start_allowed(datetime.now(BERLIN)):
             return dict(status='deferred', reason='Startfenster beendet; kein neuer Paketlauf.', woke=woke)
         start_service(host,record,manual)
+    maintenance_started = time.monotonic()
     final=first
     last_reachable=time.monotonic()
     inactive_since = None
     while True:
+        if time.monotonic() - maintenance_started >= MAINTENANCE_TIMEOUT:
+            raise RuntimeError('Clientwartung überschritt das Gesamtzeitlimit. Client bleibt eingeschaltet.')
         data=probe(host,record)
         if data is not None:
             last_reachable=time.monotonic()

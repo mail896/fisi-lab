@@ -267,9 +267,13 @@ class CollectionTests(unittest.TestCase):
             return original(path,*args,**kwargs)
         with patch.object(Path,'read_text',read),patch('dashboard.exercises.task_label',wraps=task_label) as labels:
             result=self.store.state(USER,2)
-        self.assertEqual(len(reads),12)
+        self.assertEqual(len(reads),14)  # two full records are reread only for the selected page
         self.assertEqual(len(set(reads)),12)
         self.assertEqual(labels.call_count,2)
+        reads.clear()
+        with patch.object(Path,'read_text',read):
+            self.store.state(USER,1)
+        self.assertEqual(len(reads),10)  # page turn uses cached metadata, not twelve full tasks
         self.assertEqual(result['deletion']['count'],12)
         for row in result['runs']:
             self.assertNotIn('variants',row)
@@ -403,9 +407,15 @@ class OutputTests(unittest.TestCase):
 
 class ExerciseRouteTests(unittest.TestCase):
     # Reuse real OIDC cookie/CSRF helpers without inheriting unrelated tests.
-    setUp=auth_fixtures.SessionAndRouteTests.setUp
+    def setUp(self):
+        auth_fixtures.SessionAndRouteTests.setUp(self)
+        from dashboard.login_audit import TaskAudit
+        self.audit = TaskAudit(self.root/'task-audit')
     login=auth_fixtures.SessionAndRouteTests.login
-    handler=auth_fixtures.SessionAndRouteTests.handler
+    def handler(self, *args, **kwargs):
+        h = auth_fixtures.SessionAndRouteTests.handler(self, *args, **kwargs)
+        h.server.task_audit = self.audit
+        return h
 
     def test_reader_can_create_and_export_but_csrf_and_auth_remain_required(self):
         sid,session=self.login('reader');store=Exercises(self.root/'exercises')

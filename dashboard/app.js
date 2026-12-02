@@ -1137,7 +1137,7 @@ async function loadTaskLog() {
       person.append(name, account);
       const action = document.createElement('td'); action.dataset.label = 'Aktion'; action.append(badge(...(actions[row.action] || ['Unbekannt', 'neutral'])));
       const detail = document.createElement('td'); detail.dataset.label = 'Aufgabe';
-      detail.textContent = (generators[row.generator] || '') + ' · ' + row.detail;
+      detail.textContent = (generators[row.generator] || '') + ' · ' + row.task;
       tr.append(time, person, action, detail); return tr;
     }, 'records');
     el('task-log-status').textContent = data.pagination.total + (data.pagination.total === 1 ? ' Eintrag' : ' Einträge') + ' · neueste zuerst.';

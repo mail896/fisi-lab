@@ -84,7 +84,7 @@ Review changes before distributing them. For registered individual tasks, select
 
 ### Maintenance
 
-Central scheduling with clear outcomes. APP schedules evening maintenance Monday to Friday within the 18:00–20:00 Europe/Berlin start window. Student clients do not have a competing local schedule. The controller considers enrolled devices and can request powered-off devices through WOL.
+Central scheduling with clear outcomes. APP schedules evening maintenance once a week on Saturday within the 18:00–20:00 Europe/Berlin start window. Student clients do not have a competing local schedule. The controller considers enrolled devices and can request powered-off devices through WOL.
 
 ### Desktop images
 
