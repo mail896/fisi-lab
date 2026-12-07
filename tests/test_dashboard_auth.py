@@ -364,6 +364,9 @@ class SessionAndRouteTests(unittest.TestCase):
             self.assertIs(self.auth.lookup(sid), session)
         self.assertNotIn('fixture-refresh', output.getvalue())
         self.assertNotIn('fixture-access', output.getvalue())
+        # Lean renewal log without credentials or account (Marc 07.12.2026).
+        self.assertIn('IServ-Sitzung erneuert nach', output.getvalue())
+        self.assertNotIn(session['identity']['account'], output.getvalue())
         self.assertEqual(session['refresh_token'], 'fixture-refresh-rotated')
         self.provider.renew.assert_called_once()
         self.provider.refresh.assert_not_called()
@@ -381,8 +384,14 @@ class SessionAndRouteTests(unittest.TestCase):
         sid, session = self.login()
         session['refresh_token'] = 'fixture-refresh-failing'
         session['expires'] = self.now[0] + 290
-        self.provider.renew.side_effect = auth.AuthError()
-        self.assertIs(self.auth.lookup(sid), session)
+        failure = auth.AuthError(); failure.http_status = 400; failure.oauth_error = 'invalid_grant'
+        self.provider.renew.side_effect = failure
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertIs(self.auth.lookup(sid), session)
+        self.assertIn('fehlgeschlagen', output.getvalue())
+        self.assertIn('HTTP 400 invalid_grant', output.getvalue())
+        self.assertNotIn('fixture-refresh', output.getvalue())
         self.now[0] += 291
         self.assertIsNone(self.auth.lookup(sid))
         sid, session = self.login()
@@ -390,6 +399,32 @@ class SessionAndRouteTests(unittest.TestCase):
         self.provider.renew.side_effect = auth.Denied()
         with self.assertRaises(auth.Denied): self.auth.lookup(sid)
         self.assertIsNone(self.auth.lookup(sid))
+
+    def test_sleep_past_access_expiry_renews_once_or_requires_login(self):
+        sid, session = self.login()
+        session['refresh_token'] = 'fixture-refresh-secret'
+        self.now[0] += 301
+        self.assertIn(auth.digest(sid), self.auth.sessions)
+        self.provider.renew.return_value = dict(identity=session['identity'], access='fixture-access-new',
+                                                refresh_token='fixture-refresh-rotated', expires=self.now[0]+3600)
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertIs(self.auth.lookup(sid), session)
+        self.assertIn('IServ-Sitzung erneuert nach', output.getvalue())
+        self.assertIs(self.auth.lookup(sid), session)
+        self.provider.renew.assert_called_once()
+        self.provider.refresh.assert_not_called()
+
+        sid, session = self.login()
+        session['refresh_token'] = 'fixture-refresh-failing'
+        self.now[0] += 301
+        self.provider.renew.reset_mock()
+        self.provider.renew.side_effect = auth.AuthError()
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertIsNone(self.auth.lookup(sid))
+        self.assertIn('fehlgeschlagen', output.getvalue())
+        self.assertIsNone(self.auth.lookup(sid))
+        self.provider.renew.assert_called_once()
+        self.provider.refresh.assert_not_called()
 
     def test_slow_session_check_leaves_other_sessions_and_logout_responsive(self):
         slow_sid, slow_session = self.login()

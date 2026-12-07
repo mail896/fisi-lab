@@ -63,8 +63,9 @@ def same(left, right):
 
 
 def renewal_due(session, now):
-    return (bool(session.get('refresh_token')) and session['expires'] < session.get('absolute_expires', float('inf'))
-            and 0 < session['expires'] - now <= RENEW_BEFORE_SECONDS)
+    return (bool(session.get('refresh_token')) and now < session.get('absolute_expires', float('inf'))
+            and session['expires'] < session.get('absolute_expires', float('inf'))
+            and session['expires'] - now <= RENEW_BEFORE_SECONDS)
 
 
 def cookie_value(header, name):
@@ -221,6 +222,15 @@ class Provider:
             if not isinstance(result, dict):
                 raise ValueError
             return result
+        except urllib.error.HTTPError as error:
+            failure = AuthError('IServ ist vorübergehend nicht erreichbar oder hat die Anmeldung abgelehnt. Bitte erneut versuchen.', 503)
+            failure.http_status = error.code
+            try:
+                code = json.loads(error.read(4096)).get('error')
+                failure.oauth_error = re.sub(r'[^a-z_]', '', code)[:40] if isinstance(code, str) else None
+            except (OSError, ValueError, AttributeError):
+                failure.oauth_error = None
+            raise failure from None
         except (OSError, ValueError, urllib.error.URLError):
             raise AuthError('IServ ist vorübergehend nicht erreichbar oder hat die Anmeldung abgelehnt. Bitte erneut versuchen.', 503) from None
 
@@ -403,10 +413,15 @@ class Auth:
         return self.settings['local_login_enabled']
 
     def purge(self):
-        for mapping in (self.transactions, self.sessions):
-            for key in list(mapping):
-                if mapping[key]['expires'] <= self.clock():
-                    del mapping[key]
+        now = self.clock()
+        for key in list(self.transactions):
+            if self.transactions[key]['expires'] <= now:
+                del self.transactions[key]
+        for key in list(self.sessions):
+            session = self.sessions[key]
+            if (session.get('absolute_expires', float('inf')) <= now or
+                    session['expires'] <= now and not session.get('refresh_token')):
+                del self.sessions[key]
 
     def begin(self, previous=None, return_to=None):
         with self.lock:
@@ -511,12 +526,25 @@ class Auth:
             try:
                 renewed = None
                 if renewal_due(snapshot, self.clock()):
+                    age = (self.clock() - snapshot.get('absolute_expires', self.clock() + MAX_SESSION_SECONDS)
+                           + MAX_SESSION_SECONDS) / 3600
                     try:
                         renewed = self.provider.renew(snapshot)
+                        # Lean renewal log: outcome, remaining validity and session age; no token, no account.
+                        print(f'IServ-Sitzung erneuert nach {age:.1f} h; gültig weitere '
+                              f'{max(0, int((renewed["expires"] - self.clock()) / 60))} min', flush=True)
                     except AuthError as error:
+                        print(f'IServ-Sitzungserneuerung fehlgeschlagen nach {age:.1f} h: '
+                              f'{"Identität geändert" if isinstance(error, Denied) else "HTTP " + str(getattr(error, "http_status", "-")) + " " + str(getattr(error, "oauth_error", None) or type(error).__name__)}',
+                              flush=True)
                         if isinstance(error, Denied):
                             raise
                         # A failed exchange leaves the old session usable until its original expiry.
+                if renewed is None and snapshot['expires'] <= self.clock():
+                    with self.lock:
+                        if self.sessions.get(key) is session:
+                            self.sessions.pop(key, None)
+                    return None
                 identity = renewed['identity'] if renewed else (self.provider.refresh(snapshot)
                            if snapshot['checked'] < self.clock() - 60 else snapshot['identity'])
             except Denied:

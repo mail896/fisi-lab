@@ -992,7 +992,11 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
 
     def log_request(self, code='-', size='-'):
         # Callback query strings contain authorization codes and must never be logged.
-        path = urllib.parse.urlsplit(self.path).path[:120].encode('unicode_escape').decode()
+        path = urllib.parse.urlsplit(self.path).path
+        # Signed route segments are credentials; record only their fixed route name.
+        path = re.sub(r'(?i)(/(?:t|signed|signature|token)/)[A-Za-z0-9_-]{24,}(?:/.*)?$',
+                      r'\1[signiert]', path)
+        path = path[:120].encode('unicode_escape').decode()
         print(f'HTTP {self.command} {path} {code}', file=sys.stderr, flush=True)
 
     def log_message(self, format, *args):
