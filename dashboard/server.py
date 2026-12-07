@@ -115,6 +115,7 @@ PUBLIC_ICONS = {
 }
 AUTH_STYLESHEET = '/auth.' + hashlib.sha256((ROOT / 'dashboard/auth.css').read_bytes()).hexdigest()[:12] + '.css'
 PUBLIC_AUTH_ASSETS = {path: ('auth.css', 'text/css; charset=utf-8') for path in ('/auth.css', AUTH_STYLESHEET)}
+PUBLIC_AUTH_ASSETS['/assets/oidc-popup.js'] = ('oidc-popup.js', 'text/javascript; charset=utf-8')
 THEME_SCRIPT = '/theme.' + hashlib.sha256((ROOT/'dashboard/theme.js').read_bytes()).hexdigest()[:12] + '.js'
 THEME_STYLESHEET = '/theme.' + hashlib.sha256((ROOT/'dashboard/theme.css').read_bytes()).hexdigest()[:12] + '.css'
 PUBLIC_THEME_ASSETS = {THEME_SCRIPT:('theme.js','text/javascript; charset=utf-8'),
@@ -217,7 +218,7 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
             return False
         if '?' in path:
             path, self.query = path.split('?', 1)
-            allowed_query = path == base + '/oidc/callback'
+            allowed_query = path in (base + '/oidc/callback', base + '/oidc/login')
             if not allowed_query:
                 return False
         if base:
@@ -304,6 +305,8 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
     def _login_page(self, message='', status=200):
         base = self.server.base_path
         auth = self.server.auth
+        return_path = base + self.path if self.path in ASSETS and ASSETS[self.path][0] == 'index.html' and self.path != '/' else None
+        login_url = base + '/oidc/login' + ('?next=' + urllib.parse.quote(return_path, safe='') if return_path else '')
         notice = '<p class="notice" role="status">' + html.escape(message) + '</p>' if message else ''
         local = ('<details><summary>Lokaler Zugang während der Umstellung</summary><p><a href="' + base +
                  '/local">Mit lokalem LAB-Zugang anmelden</a></p></details>') if auth.local_login_enabled else ''
@@ -326,7 +329,7 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
                 '<section class="login-card" aria-labelledby="login-title"><span class="login-mark">' + LOGIN_ICON + '</span>'
                 '<p class="eyebrow">Geschützter Schulbereich</p><h2 id="login-title">Willkommen im LAB</h2>'
                 '<p>Anmeldung mit dem IServ-Konto der BBS Einbeck.</p>' + notice +
-                '<a class="button" href="' + base + '/oidc/login">IServ Login' + LOGIN_ICON + '</a>'
+                '<a class="button" href="' + login_url + '">IServ Login' + LOGIN_ICON + '</a>'
                 '<p class="login-hint">Die Anmeldung erfolgt direkt bei IServ. Zugriff haben das Kollegium sowie Schülerinnen und Schüler; '
                 'Schülerkonten sehen den Bereich Unterricht. Andere Konten erhalten keinen Zugang.</p>' + local + '</section></main>' +
                 FOOTER +
@@ -355,7 +358,18 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
             return True
         if self.path == '/oidc/login':
             try:
-                tid, url = auth.begin(cookie_value(self.headers.get('Cookie', ''), TRANSACTION_COOKIE))
+                values = urllib.parse.parse_qs(self.query, keep_blank_values=True, max_num_fields=2)
+                if set(values) - {'next'} or any(len(value) != 1 for value in values.values()):
+                    raise AuthError()
+                return_to = values.get('next', [None])[0]
+                if return_to not in (None, 'popup'):
+                    target = urllib.parse.urlsplit(return_to)
+                    if (target.scheme or target.netloc or target.query or not
+                            re.fullmatch(re.escape(base) + r'/[a-z0-9/-]{1,120}', target.path)
+                            or not re.fullmatch(r'[A-Za-z0-9._~%=-]{0,255}', target.fragment)
+                            or target.fragment.startswith('//')):
+                        raise AuthError()
+                tid, url = auth.begin(cookie_value(self.headers.get('Cookie', ''), TRANSACTION_COOKIE), return_to)
                 self._send(302, b'', 'text/plain; charset=utf-8', headers=[('Location', url),
                            ('Set-Cookie', cookie(TRANSACTION_COOKIE, tid, 300, base))])
             except AuthError as error:
@@ -368,8 +382,9 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
                 raw = self.headers.get('Cookie', '')
                 sid, session = auth.complete(cookie_value(raw, TRANSACTION_COOKIE), self.query,
                                              cookie_value(raw, SESSION_COOKIE))
-                age = max(1, int(session['expires'] - auth.clock()))
-                self._send(303, b'', 'text/plain; charset=utf-8', headers=[('Location', base + '/'),
+                age = max(1, int(session['absolute_expires'] - auth.clock()))
+                destination = session.pop('login_return', None)
+                self._send(303, b'', 'text/plain; charset=utf-8', headers=[('Location', base + '/oidc/complete' if destination == 'popup' else destination or base + '/'),
                            ('Set-Cookie', cookie(TRANSACTION_COOKIE, '', 0, base)),
                            ('Set-Cookie', cookie(SESSION_COOKIE, sid, age, base))])
             except AuthError as error:
@@ -467,14 +482,24 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
                 return self._send(303, b'', 'text/plain; charset=utf-8',
                                   headers=[('Location', self.server.base_path + STUDENT_PAGES[0])])
             return self._json(403, {'error': 'Dieser Bereich ist für Schüler nicht freigegeben.'})
-        if self.path == '/schuelerstart' and getattr(self, 'identity', {}).get('role') != 'admin':
+        if self.path == '/schuelerstart' and getattr(self, 'identity', {}).get('role') not in ('admin', 'reader'):
             return self._send(303, b'', 'text/plain; charset=utf-8',
                               headers=[('Location', self.server.base_path + '/')])
         if exercise_api.get(self) or exercise_api.get(self, *CLI_API, exports=CLI_EXPORTS):
             return
         if self.path == '/api/session':
             user = self.identity
-            return self._json(200, {key: user[key] for key in ('role', 'account', 'name', 'source')})
+            result = {key: user[key] for key in ('role', 'account', 'name', 'source')}
+            if self.session:
+                result['csrf'] = self.session['csrf']
+                result['refresh_available'] = bool(self.session.get('refresh_token'))
+            return self._json(200, result)
+        if self.path == '/oidc/complete':
+            body = ('<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Anmeldung abgeschlossen</title>'
+                    '<script src="' + self.server.base_path + '/assets/oidc-popup.js" defer></script></head>'
+                    '<body><main><h1>Anmeldung abgeschlossen</h1><p>Dieses Fenster schließt sich gleich.</p>'
+                    '<p><a href="' + self.server.base_path + '/">Zum LAB</a></p></main></body></html>')
+            return self._send(200, body.encode(), 'text/html; charset=utf-8')
         if self.path == '/api/classroom':
             return self._json(200,self.server.classroom.snapshot())
         if self.path == '/api/playbook-groups' or self.path.startswith('/api/playbook-groups/'):
@@ -599,6 +624,11 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
             data = self.server.provision.fresh_state(limit=None) if self.history_page else self.server.provision.fresh_state()
             groups = getattr(self.server, 'playbook_groups', None)
             data['playbook_groups'] = groups.groups() if groups else []
+            try:
+                data['maintenance_hosts'] = self.server.provision.maintenance_hosts()
+            except (OSError, ValueError):
+                data['maintenance_hosts'] = []
+                data['maintenance_hosts_error'] = 'Wartungsregistrierung konnte nicht gelesen werden.'
             return self._json(200, paginate(data, self.history_page, fresh=True))
         match = re.fullmatch(r'/api/fresh/run/([a-f0-9]{32})', self.path)
         if match:
@@ -674,12 +704,14 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
             try:
                 with self.server.backups.download(self.path.removeprefix('/api/backup/download/')) as (run, archive_source):
                     name = run['file'].replace('CISCO-LAB-APP-Konfiguration-', 'FISI-LAB-APP-Konfiguration-', 1).removesuffix('.tar.gz.gpg')+'.zip'
+                    plan = self.server.backups.prepare_zip(run, archive_source)
                     self.close_connection = True
-                    self._headers(200, 'application/zip', headers=[('Content-Disposition', f'attachment; filename="{name}"'),
-                                                                  ('Connection', 'close')])
+                    self._headers(200, 'application/zip', plan.size,
+                                  headers=[('Content-Disposition', f'attachment; filename="{name}"'),
+                                           ('Connection', 'close')])
                     started = True
                     if self.command != 'HEAD':
-                        self.server.backups.write_zip(run, archive_source, self.wfile)
+                        plan.write(self.wfile)
                 return
             except (OSError, ValueError) as error:
                 if started:
@@ -726,7 +758,7 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
                 action = ('<a class="logout-link" id="auth-logout" href="' + self.server.base_path + '/">Abmelden</a>' if user['source'] == 'oidc' else
                           '<a href="' + self.server.base_path + '/oidc/login">Mit IServ anmelden</a>' if getattr(self.server, 'auth', None) else '')
                 body = body.replace(b'__ROLE__', user['role'].encode())
-                if user['role'] == 'admin':
+                if user['role'] in ('admin', 'reader'):
                     body = body.replace(b'id="student-home" data-page="/"',
                                         b'id="student-home" data-page="/schuelerstart"')
                 body = body.replace(b'__CSRF__', html.escape(csrf, quote=True).encode())
@@ -908,6 +940,9 @@ class Handler(OptionalRoutes, BaseHTTPRequestHandler):
 
             if self.path == '/api/maintenance/start' and set(payload) == {'hosts', 'confirmed'}:
                 run=self.server.provision.maintenance_start(**payload)
+                return self._json(202 if run else 409, run or {'error':'Ein Verwaltungsauftrag läuft.'})
+            if self.path == '/api/maintenance/code-update' and set(payload) == {'hosts', 'confirmed'}:
+                run=self.server.provision.maintenance_code_start(**payload)
                 return self._json(202 if run else 409, run or {'error':'Ein Verwaltungsauftrag läuft.'})
             if self.path == '/api/appearance/rollout/start' and set(payload) in (
                 {'run_id', 'refresh', 'confirmed'}, {'run_id', 'refresh', 'confirmed', 'retry'},

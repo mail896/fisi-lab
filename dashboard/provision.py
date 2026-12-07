@@ -223,6 +223,68 @@ class Provision:
             self.deployments.lock.release()
             raise
 
+    def maintenance_code_start(self, hosts, confirmed):
+        """Refresh only the installed maintenance Python files on registered clients."""
+        from maintenance.controller import client_code_hashes, targets
+        if confirmed is not True:
+            raise ValueError('Aktualisierung des Wartungscodes ausdrücklich bestätigen.')
+        enrolled = targets()
+        if (not isinstance(hosts, list) or not 1 <= len(hosts) <= len(enrolled)
+                or any(not isinstance(host, str) for host in hosts)
+                or len(set(hosts)) != len(hosts) or any(host not in enrolled for host in hosts)):
+            raise ValueError('Nur registrierte Schülerclients eindeutig auswählen.')
+        if not self.deployments.lock.acquire(blocking=False):
+            return None
+        try:
+            with self.state_lock:
+                hashes = client_code_hashes()
+                runs = []
+                for host in sorted(hosts):
+                    self.reserve_maintenance(host)
+                    runs.append(dict(id=uuid.uuid4().hex, host=host, kind='maintenance_code',
+                                     phase='maintenance_code', started=self.now(), status='queued',
+                                     code_pin_sha256=enrolled[host]['pin_sha256'], code_hashes=hashes))
+                return self.queue(runs)
+        except BaseException:
+            self.deployments.lock.release()
+            raise
+
+    def install_maintenance_code(self, run, log):
+        from maintenance.controller import client_code_hashes, probe, targets
+        host = run['host']
+        with self.state_lock:
+            if self.should_stop(run):
+                log.write('Vor Beginn angehalten.\n')
+                run['status'] = 'stopped'
+                return
+            self.reserve_maintenance(host)
+            enrolled = targets()
+            if host not in enrolled or enrolled[host]['pin_sha256'] != run['code_pin_sha256']:
+                raise ValueError('Registrierung oder SSH-Hostpin hat sich geändert.')
+            record = enrolled[host]
+            run['status'] = 'running'
+            self.save(run)
+        known = record['known_hosts']
+        secure = ('-F /dev/null -o BatchMode=yes -o IdentitiesOnly=yes '
+                  '-o StrictHostKeyChecking=yes -o ConnectTimeout=8 '
+                  '-o ControlMaster=no -o ControlPath=none '
+                  f'-o UserKnownHostsFile={shlex.quote(known)} -o GlobalKnownHostsFile=/dev/null')
+        settings = dict(lab_maintenance_host=host, ansible_host=LAB_TARGETS[host],
+                        ansible_user='administrator', ansible_ssh_common_args=secure)
+        command = [ansible_tool('ansible-playbook'), '-i', 'inventory.ini', '--limit', host,
+                   '--private-key', str(Path.home()/'.ssh/id_ed25519'),
+                   '-e', json.dumps(settings), 'maintenance-code-client.yml']
+        log.write('Nur Wartungscode aktualisieren: pilot.py, preview.py, room_action.py.\n')
+        if self.run_playbook(command, log):
+            raise RuntimeError('Wartungscode-Aktualisierung fehlgeschlagen; Protokoll prüfen.')
+        current = probe(host, record)
+        if current is None or current.get('code_hashes') != run['code_hashes']:
+            raise RuntimeError('Prüfsummen nach Aktualisierung nicht bestätigt; Client bleibt gesperrt.')
+        if client_code_hashes() != run['code_hashes']:
+            raise RuntimeError('Lokaler Wartungscode hat sich während des Auftrags geändert.')
+        log.write('Prüfsummen aller drei Wartungscode-Dateien bestätigt.\n')
+        run['status'] = 'succeeded'
+
     def retry(self, run_id, confirmed):
         if confirmed is not True:
             raise ValueError('Fortsetzung ausdrücklich bestätigen.')
@@ -300,6 +362,9 @@ class Provision:
         try:
             with (self.directory/(run['id']+'.log')).open('w', buffering=1) as log:
                 try:
+                    if run.get('kind') == 'maintenance_code':
+                        self.install_maintenance_code(run, log)
+                        return
                     with self.state_lock:
                         if self.should_stop(run):
                             log.write('Vor Beginn angehalten.\n')
@@ -319,7 +384,7 @@ class Provision:
                         run['status'] = 'running'
                         self.save(run)
                     self.install_phases(run, admission, known, log)
-                except (OSError, ValueError, subprocess.SubprocessError) as error:
+                except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
                     log.write(f'\nInstallation unterbrochen: {error}\n')
                     run['status'] = 'failed'
         finally:

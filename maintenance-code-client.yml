@@ -1,0 +1,37 @@
+---
+- name: Nur Wartungscode auf registriertem LAB-Client aktualisieren
+  hosts: cisco_lab
+  gather_facts: false
+  become: true
+  vars:
+    ansible_ssh_use_tty: false
+    ansible_pipelining: true
+  tasks:
+  - name: Festes LAB-Ziel im Inventar prüfen
+    ansible.builtin.assert:
+      that:
+      - ansible_play_hosts_all == [lab_maintenance_host | default('')]
+      - inventory_hostname is match('^LAB-0[1-8][AB]$')
+      - ansible_host == ('203.0.113.' ~ (((inventory_hostname[4:6] | int) - 1) * 2 + (1 if inventory_hostname[-1] == 'A' else 2)))
+  - name: Exakt ein registriertes Ziel und ruhenden Wartungsdienst verlangen
+    ansible.builtin.shell: |
+      set -eu
+      test "$(hostname)" = {{ lab_maintenance_host | quote }}
+      test "$(systemctl show cisco-lab-maintenance.service -p LoadState --value)" = loaded
+      state=$(systemctl show cisco-lab-maintenance.service -p ActiveState --value)
+      case "$state" in inactive|failed) ;; *) exit 1 ;; esac
+    args:
+      executable: /bin/sh
+    changed_when: false
+  - name: Nur Client-Wartungscode installieren
+    cisco_lab_files:
+      files:
+      - src: maintenance/pilot.py
+        dest: /usr/local/lib/cisco-lab-maintenance/maintenance/pilot.py
+        mode: '0644'
+      - src: maintenance/preview.py
+        dest: /usr/local/lib/cisco-lab-maintenance/maintenance/preview.py
+        mode: '0644'
+      - src: dashboard/room_action.py
+        dest: /usr/local/lib/cisco-lab-maintenance/dashboard/room_action.py
+        mode: '0644'

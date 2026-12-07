@@ -271,6 +271,8 @@ def main():
         parser.error('Systemd-Laufzeitverzeichnis fehlt.')
     if not args.manual_pilot and not start_allowed(datetime.now(BERLIN)):
         log('Außerhalb des Startfensters. Wartung übersprungen.')
+        if args.evening_restart:
+            write_result('skipped', 'outside_start_window')
         return
     try:
         if args.evening_restart:

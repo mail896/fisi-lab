@@ -34,7 +34,7 @@ Die Einstiegsseite („Vom ersten Ping bis zur Abschlussprüfung“) nennt zuers
 
 Konten mit der IServ-Rolle `student` (OIDC-Scope `iserv:roles`) erhalten einen Schülerzugang. Sie sehen eine eigene Startseite, gegliedert in „Aufgaben erzeugen“ und „Gut zu wissen“ (mit Hinweis auf die 90-tägige Protokollierung), sowie die beiden Unterrichtsbereiche „Netzplanung & Routing“ (bisher Aufgabengenerator) und „Fehlersuche im Netz“ (bisher Linux-Diagnose), erzeugen dort eigene Übungsaufgaben und laden Aufgaben-PDF und Musterlösung zur Selbstkontrolle herunter. Speichern, Vorlagen, die gemeinsame Sammlung und alle übrigen Bereiche bleiben dem Kollegium vorbehalten; das prüft der Server unabhängig von der Oberfläche. Schülerentwürfe liegen in einem eigenen, begrenzten Arbeitsspeicher und verdrängen keine Entwürfe der Lehrkräfte. Wer zusätzlich im Kollegium ist, erhält die Kollegiumsrechte. Lehnt der IServ-Client den Scope `iserv:roles` ab, meldet die APP künftig ohne Rollen an; das Kollegium kommt weiter hinein, der Schülerzugang ist dann inaktiv.
 
-Andere Konten erhalten eine verständliche Ablehnung. Erfolgreiche und abgewiesene Anmeldungen werden mit der von IServ bestätigten Identität protokolliert, sofern diese vorliegt. Zusätzlich hält ein Aufgabenprotokoll fest, wer eine neue Vorschau erzeugt, eine Aufgabe gespeichert oder PDF bzw. Musterlösung exportiert hat (Titel, Teamnamen und Kennung, keine Aufgabeninhalte). Beide Protokolle sieht ausschließlich der Administrator; Aufbewahrung jeweils 90 Tage.
+Andere Konten erhalten eine verständliche Ablehnung. Erfolgreiche und abgewiesene Anmeldungen werden mit der von IServ bestätigten Identität protokolliert, sofern diese vorliegt. Zusätzlich hält ein Aufgabenprotokoll fest, wer eine neue Vorschau erzeugt, eine Aufgabe gespeichert oder PDF bzw. Musterlösung exportiert hat (Titel, Teamnamen und Kennung, keine Aufgabeninhalte). Beide Protokolle sieht ausschließlich der Administrator; Aufbewahrung jeweils 90 Tage. Liefert IServ einen Erneuerungsschlüssel, verlängert APP die Anmeldung im Hintergrund, höchstens bis zehn Stunden nach dem Login; der Schlüssel bleibt nur im Arbeitsspeicher des Servers. Ist eine Anmeldung doch abgelaufen, führt die erneute IServ-Anmeldung zur zuvor geöffneten Seite zurück; wo nötig, öffnet sie sich in einem kleinen Fenster, ohne die laufende Seite zu verlassen.
 
 Berechtigungen werden serverseitig geprüft. Der frühere lokale Browserlogin steht nicht als Ersatz zur Verfügung. Heller Modus, dunkler Modus und die Systemeinstellung lassen sich oben umschalten; die Auswahl bleibt im Browser erhalten.
 
@@ -172,7 +172,7 @@ Neuinstallationsbaseline, Softwareprofile, Playbook-Gruppen und Pilotdeploys sin
 
 **Zentrale Planung mit nachvollziehbaren Ergebnissen**
 
-APP plant die Abendwartung einmal wöchentlich samstags im Startfenster 18–20 Uhr Europe/Berlin. Auf den Schülerclients gibt es dafür keinen zweiten lokalen Zeitplan. Der Controller berücksichtigt registrierte Geräte und kann ausgeschaltete Geräte per WOL anfordern.
+APP plant die Abendwartung einmal wöchentlich samstags im Startfenster 18–20 Uhr Europe/Berlin. Auf den Schülerclients gibt es dafür keinen zweiten lokalen Zeitplan. Der Controller berücksichtigt registrierte Geräte und kann ausgeschaltete Geräte per WOL anfordern. Meldet der Verlauf „Wartungscode veraltet“, überträgt „Wartungscode aktualisieren“ unter Einrichtung nur den Wartungsteil auf die registrierten Clients, ohne Neuinstallation.
 
 Die Schülerwartung meldet Benutzer regulär ab, wartet auf das Sitzungsende, prüft Paketplanung und Systemzustand, installiert Updates und startet nach Erfolg neu. Zurückgebliebene RAM-Homes werden nur nach Prüfung behandelt. Bei Fehlern bleibt der Rechner zur Diagnose an.
 
@@ -208,7 +208,7 @@ Den Bildstand auf einem Pilotclient prüfen und anschließend denselben freigege
 
 **APP, Mac und ZIP unabhängig wählen**
 
-APP-Kopie, externe Mac-Kopie und ZIP-Download können unabhängig ausgewählt werden. Die Browserauswahl bleibt erhalten; bei einem neuen Browser ist zunächst nur APP ausgewählt. Für APP und Mac erscheinen die Ablagepfade und der jeweils letzte Sicherungsstand.
+APP-Kopie, externe Mac-Kopie und ZIP-Download können unabhängig ausgewählt werden. Die Browserauswahl bleibt erhalten; bei einem neuen Browser ist zunächst nur APP ausgewählt. Für APP und Mac erscheinen die Ablagepfade und der jeweils letzte Sicherungsstand. Der ZIP-Download ist ein standardkonformes Archiv, das gängige Entpackprogramme vollständig lesen.
 
 Archive bleiben verschlüsselt. Der ZIP-Download bündelt das verschlüsselte Archiv, die Prüfsumme und Wiederanlaufhinweise. Der Wiederherstellungsschlüssel gehört getrennt vom Server und den Archiven verwahrt; er wird nicht veröffentlicht.
 

@@ -37,6 +37,7 @@ EXPLICIT_FILES = (
     'bootstrap-client.yml',
     'lab-baseline.yml',
     'maintenance-client.yml',
+    'maintenance-code-client.yml',
     'maintenance/teacher_wake.py',
     'maintenance/teacher_controller.py',
     'deployment/teacher/receiver.py',

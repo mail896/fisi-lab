@@ -1,5 +1,6 @@
 """Regression checks for the explicitly enabled evening policy and stale mount handling."""
 from contextlib import nullcontext
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 from maintenance import pilot
+from maintenance import controller
 from maintenance.preview import STOCK_HASH
+from maintenance.preview import BERLIN, start_allowed
 
 
 class ClientPayloadTests(unittest.TestCase):
@@ -22,6 +25,7 @@ class ClientPayloadTests(unittest.TestCase):
         payload = [entry['src'] for task in play['tasks']
                    for entry in task.get('cisco_lab_files',{}).get('files',[]) if 'src' in entry]
         self.assertTrue(payload)
+        self.assertTrue(set(controller.CLIENT_CODE_FILES).issubset(payload))
         with TemporaryDirectory() as temporary:
             destination = Path(temporary)
             for name in payload:
@@ -32,6 +36,24 @@ class ClientPayloadTests(unittest.TestCase):
                        'import sys; sys.path.insert(0, sys.argv[1]); import maintenance.pilot', temporary]
             result = subprocess.run(command, capture_output=True, text=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_saturday_window_uses_client_imported_policy(self):
+        saturday = datetime(2026, 12, 5, 18, 30, tzinfo=BERLIN)
+        self.assertTrue(start_allowed(saturday))
+        self.assertIs(pilot.start_allowed, start_allowed)
+        self.assertIs(controller.start_allowed, start_allowed)
+
+    def test_client_writes_explicit_window_skip(self):
+        with patch.object(pilot.os, 'geteuid', return_value=0), \
+             patch.object(pilot.socket, 'gethostname', return_value='LAB-08A'), \
+             patch.object(pilot, 'RUNTIME', SimpleNamespace(is_dir=lambda: True)), \
+             patch.object(pilot, 'start_allowed', return_value=False), \
+             patch.object(pilot, 'write_result') as result, \
+             patch.object(pilot, 'maintain') as maintain, \
+             patch('sys.argv', ['pilot', '--host', 'LAB-08A', '--evening-restart']):
+            pilot.main()
+        result.assert_called_once_with('skipped', 'outside_start_window')
+        maintain.assert_not_called()
 
 
 class SessionRaceTests(unittest.TestCase):

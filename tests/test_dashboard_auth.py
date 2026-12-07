@@ -1,5 +1,6 @@
 """OIDC and role boundaries with signed local fixtures; no IServ or LAB calls."""
 import base64
+from contextlib import redirect_stderr, redirect_stdout
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from email.message import Message
@@ -17,7 +18,7 @@ import uuid
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import parse_qs, quote, urlencode, urlsplit
 
 from dashboard import auth
 from dashboard.server import Handler
@@ -105,7 +106,7 @@ class ProviderTests(unittest.TestCase):
 
     def setUp(self):
         self.config = settings(); self.user = info(); self.claim_changes = {}; self.extra_tokens = {}
-        self.calls = []; self.bad_signature = False
+        self.calls = []; self.bad_signature = False; self.renew_tokens = None
         self.tx = dict(nonce='fixture-nonce', verifier='fixture-verifier', state='fixture-state')
         self.provider = auth.Provider(self.config, fetch=self.fetch)
 
@@ -119,6 +120,10 @@ class ProviderTests(unittest.TestCase):
         if url.endswith('/keys'): return dict(keys=[self.jwk])
         if url.endswith('/userinfo'): return deepcopy(self.user)
         if url.endswith('/token'):
+            if kwargs['data']['grant_type'] == 'refresh_token':
+                self.assertEqual(kwargs['data']['client_id'], self.config['client_id'])
+                self.assertEqual(kwargs['data']['client_secret'], self.config['client_secret'])
+                return self.renew_tokens
             self.assertEqual(kwargs['data']['code_verifier'], self.tx['verifier'])
             now = int(time.time())
             claims = dict(iss=auth.ISSUER, aud=self.config['client_id'], sub='fixture-subject',
@@ -143,6 +148,37 @@ class ProviderTests(unittest.TestCase):
                               if url.endswith('/token')), self.config['redirect_uri'])
         self.assertEqual(result['identity']['role'], 'reader')
         self.assertGreater(result['expires'], time.time())
+        self.assertIsNone(result['refresh_token'])
+
+    def test_refresh_exchange_rotates_ram_credential_and_checks_subject(self):
+        self.extra_tokens = {'refresh_token': 'fixture-refresh-original'}
+        session = self.provider.complete('fixture-code', self.tx)
+        self.assertEqual(session['refresh_token'], 'fixture-refresh-original')
+        self.renew_tokens = dict(access_token='fixture-access-new', token_type='Bearer',
+                                 expires_in=3600, refresh_token='fixture-refresh-rotated')
+        renewed = self.provider.renew(session)
+        self.assertEqual(renewed['refresh_token'], 'fixture-refresh-rotated')
+        self.assertEqual(renewed['access'], 'fixture-access-new')
+        self.assertEqual(renewed['identity']['account'], session['identity']['account'])
+        self.renew_tokens.pop('refresh_token')
+        self.assertEqual(self.provider.renew(session)['refresh_token'], 'fixture-refresh-original')
+        self.user['sub'] = 'another-subject'
+        with self.assertRaises(auth.Denied): self.provider.renew(session)
+
+    def test_refresh_id_token_must_keep_subject(self):
+        import jwt
+        session = self.provider.complete('fixture-code', self.tx)
+        session['refresh_token'] = 'fixture-refresh-original'
+        now = int(time.time())
+        self.renew_tokens = dict(access_token='fixture-access-new', token_type='Bearer', expires_in=3600,
+                                 id_token=jwt.encode(dict(iss=auth.ISSUER, aud=self.config['client_id'],
+                                                          sub='another-subject', iat=now, exp=now+3600),
+                                                     self.private, algorithm='RS256', headers={'kid':'fixture-key'}))
+        with self.assertRaises(auth.Denied): self.provider.renew(session)
+        self.renew_tokens['id_token'] = jwt.encode(dict(iss=auth.ISSUER, aud=self.config['client_id'],
+                                                        sub='fixture-subject', iat=now, exp=now+3600),
+                                                   self.private, algorithm='RS256', headers={'kid':'fixture-key'})
+        self.assertEqual(self.provider.renew(session)['identity']['role'], 'reader')
 
     def test_bad_nonce_issuer_audience_expiry_authorized_party_and_hash_are_rejected(self):
         for change in ({'nonce': 'wrong'}, {'iss': 'https://elsewhere.example'}, {'aud': 'other'},
@@ -274,11 +310,84 @@ class SessionAndRouteTests(unittest.TestCase):
         self.assertFalse(self.auth.sessions)
         with self.assertRaises(auth.AuthError): self.auth.complete(tid, urlencode(dict(state=state, code='fixture')))
 
+    def test_login_return_popup_cookie_lifetime_and_csrf_response(self):
+        self.provider.complete.return_value = dict(identity=auth.identity(info(), self.config),
+                                                   subject='fixture', access='fixture-access-secret',
+                                                   refresh_token='fixture-refresh-secret', expires=self.now[0]+3600)
+        login = self.handler('/oidc/login?next=popup'); login.do_GET()
+        self.assertEqual(login._send.call_args.args[0], 302)
+        headers = dict(login._send.call_args.kwargs['headers'])
+        tid = auth.cookie_value(headers['Set-Cookie'], auth.TRANSACTION_COOKIE)
+        state = parse_qs(urlsplit(headers['Location']).query)['state'][0]
+        callback = self.handler('/oidc/callback?' + urlencode(dict(code='fixture-code', state=state)))
+        callback.headers['Cookie'] = auth.TRANSACTION_COOKIE + '=' + tid
+        callback.do_GET()
+        self.assertEqual(callback._send.call_args.args[0], 303)
+        sent = callback._send.call_args.kwargs['headers']
+        self.assertIn(('Location', '/cisco-lab/oidc/complete'), sent)
+        session_cookie = next(value for key,value in sent if key == 'Set-Cookie' and auth.SESSION_COOKIE in value)
+        self.assertIn('Max-Age=36000', session_cookie)
+        sid = auth.cookie_value(session_cookie, auth.SESSION_COOKIE)
+        page = self.handler('/oidc/complete', sid=sid); page.do_GET()
+        self.assertEqual(page._send.call_args.args[0], 200)
+        self.assertIn(b'/assets/oidc-popup.js', page._send.call_args.args[1])
+        api = self.handler('/api/session', sid=sid); api.do_GET()
+        body = api._send.call_args.args[1]
+        self.assertEqual(json.loads(body)['csrf'], self.auth.lookup(sid)['csrf'])
+        self.assertTrue(json.loads(body)['refresh_available'])
+        for secret in (b'fixture-access-secret', b'fixture-refresh-secret'):
+            self.assertNotIn(secret, body)
+            self.assertNotIn(secret, page._send.call_args.args[1])
+            self.assertNotIn(secret, ''.join(path.read_text(errors='ignore') for path in self.root.rglob('*') if path.is_file()).encode())
+        for bad in ('https://elsewhere.example/', '//elsewhere.example/', '/cisco-lab/../other'):
+            denied = self.handler('/oidc/login?next=' + quote(bad, safe=''))
+            denied.do_GET(); self.assertEqual(denied._send.call_args.args[0], 400)
+
     def test_expiry_logout_and_revoked_group_remove_access(self):
         sid, session = self.login(); self.assertIs(self.auth.lookup(sid), session)
         self.auth.logout(sid); self.assertIsNone(self.auth.lookup(sid))
         sid, session = self.login(); self.now[0] += 301; self.assertIsNone(self.auth.lookup(sid))
         sid, session = self.login(); self.now[0] += 61; self.provider.refresh.side_effect = auth.Denied()
+        with self.assertRaises(auth.Denied): self.auth.lookup(sid)
+        self.assertIsNone(self.auth.lookup(sid))
+
+    def test_ram_refresh_rotation_failure_expiry_cap_and_subject_change(self):
+        sid, session = self.login()
+        session['refresh_token'] = 'fixture-refresh-original'
+        session['expires'] = self.now[0] + 3600
+        session['absolute_expires'] = self.now[0] + auth.MAX_SESSION_SECONDS
+        self.now[0] += 3301
+        self.provider.renew.return_value = dict(identity=session['identity'], access='fixture-access-new',
+                                                refresh_token='fixture-refresh-rotated', expires=self.now[0]+3600)
+        output = io.StringIO()
+        with redirect_stdout(output), redirect_stderr(output):
+            self.assertIs(self.auth.lookup(sid), session)
+        self.assertNotIn('fixture-refresh', output.getvalue())
+        self.assertNotIn('fixture-access', output.getvalue())
+        self.assertEqual(session['refresh_token'], 'fixture-refresh-rotated')
+        self.provider.renew.assert_called_once()
+        self.provider.refresh.assert_not_called()
+        self.assertNotIn('fixture-refresh-original', ''.join(
+            path.read_text(errors='ignore') for path in self.root.rglob('*') if path.is_file()))
+        self.now[0] = session['absolute_expires'] - 250
+        session['expires'] = self.now[0] + 200
+        self.provider.renew.return_value = dict(identity=session['identity'], access='fixture-access-final',
+                                                refresh_token='fixture-refresh-final', expires=self.now[0]+3600)
+        self.auth.lookup(sid)
+        self.assertEqual(session['expires'], session['absolute_expires'])
+        self.now[0] = session['absolute_expires'] + 1
+        self.assertIsNone(self.auth.lookup(sid))
+
+        sid, session = self.login()
+        session['refresh_token'] = 'fixture-refresh-failing'
+        session['expires'] = self.now[0] + 290
+        self.provider.renew.side_effect = auth.AuthError()
+        self.assertIs(self.auth.lookup(sid), session)
+        self.now[0] += 291
+        self.assertIsNone(self.auth.lookup(sid))
+        sid, session = self.login()
+        session['refresh_token'] = 'fixture-refresh-changed'
+        self.provider.renew.side_effect = auth.Denied()
         with self.assertRaises(auth.Denied): self.auth.lookup(sid)
         self.assertIsNone(self.auth.lookup(sid))
 
@@ -560,17 +669,17 @@ class SessionAndRouteTests(unittest.TestCase):
         self.assertEqual(handler._send.call_args.args[0], 200)
         self.assertTrue(json.loads(handler._send.call_args.args[1])['records'])
 
-    def test_student_start_page_is_an_admin_view(self):
+    def test_student_start_page_is_a_teacher_view(self):
         sid, _ = self.login('admin')
         admin = self.handler('/schuelerstart', sid=sid); admin.do_GET()
         self.assertEqual(admin._send.call_args.args[0], 200)
         body = admin._send.call_args.args[1]
         self.assertIn(b'id="student-home" data-page="/schuelerstart"', body)
-        self.assertIn(b'data-admin-nav href="/cisco-lab/schuelerstart"', body)
+        self.assertIn(b'data-teacher-nav href="/cisco-lab/schuelerstart"', body)
         sid, _ = self.login()
         reader = self.handler('/schuelerstart', sid=sid); reader.do_GET()
-        self.assertEqual(reader._send.call_args.args[0], 303)
-        self.assertIn(('Location', '/cisco-lab/'), reader._send.call_args.kwargs['headers'])
+        self.assertEqual(reader._send.call_args.args[0], 200)
+        self.assertIn(b'data-teacher-nav href="/cisco-lab/schuelerstart"', reader._send.call_args.args[1])
 
 
     def test_admin_needs_csrf_and_cookie_reader_never_inherits_basic_admin(self):

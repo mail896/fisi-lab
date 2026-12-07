@@ -34,7 +34,7 @@ The landing page (“Vom ersten Ping bis zur Abschlussprüfung”) lists student
 
 Accounts with the IServ role `student` (OIDC scope `iserv:roles`) receive student access. They see their own start page, grouped into “Aufgaben erzeugen” (create tasks) and “Gut zu wissen” (good to know, including the 90-day activity log), plus the two teaching areas “Netzplanung & Routing” (network planning and routing, formerly the exercise generator) and “Fehlersuche im Netz” (network troubleshooting, formerly Linux diagnosis), create their own practice tasks and download the worksheet PDF and model solution for self-checking. Saving, templates, the shared collection and every other area remain reserved for staff; the server enforces this independently of the interface. Student drafts live in a separate, bounded in-memory pool and never evict staff drafts. Accounts that are also staff receive staff rights. If the IServ client rejects the `iserv:roles` scope, the app continues without roles; staff can still sign in and student access stays inactive.
 
-Other accounts receive a clear rejection. Successful and denied sign-ins are logged with the identity verified by IServ, when available. A task log additionally records who generated a new preview, saved a task or exported a PDF or model solution (title, team names and identifier, no task content). Only the administrator can view both logs; each keeps 90 days.
+Other accounts receive a clear rejection. Successful and denied sign-ins are logged with the identity verified by IServ, when available. A task log additionally records who generated a new preview, saved a task or exported a PDF or model solution (title, team names and identifier, no task content). Only the administrator can view both logs; each keeps 90 days. If IServ issues a renewal credential, APP extends the sign-in in the background, at most until ten hours after login; the credential stays in server memory only. If a sign-in has expired anyway, signing in again returns to the page that was open; where needed it opens in a small window without leaving the current page.
 
 The server enforces permissions. The former local browser login is not offered as a fallback. Light, dark and system appearance can be selected in the header; the browser remembers the preference.
 
@@ -172,7 +172,7 @@ Fresh-install baselines, software profiles, playbook groups and pilot deployment
 
 **Central scheduling with clear outcomes**
 
-APP schedules evening maintenance once a week on Saturday within the 18:00–20:00 Europe/Berlin start window. Student clients do not have a competing local schedule. The controller considers enrolled devices and can request powered-off devices through WOL.
+APP schedules evening maintenance once a week on Saturday within the 18:00–20:00 Europe/Berlin start window. Student clients do not have a competing local schedule. The controller considers enrolled devices and can request powered-off devices through WOL. If the history reports outdated maintenance code, “Update maintenance code” in the setup area transfers only the maintenance part to the registered clients, without reinstalling them.
 
 Student maintenance signs users out normally, waits for session completion, checks the package plan and system state, installs updates and reboots after success. Leftover RAM homes are handled only after checks. Failures leave the device running for diagnosis.
 
@@ -208,7 +208,7 @@ Check the image release on a pilot client and distribute the same approved relea
 
 **Choose APP, Mac and ZIP independently**
 
-APP copy, external Mac copy and ZIP download can be selected independently. The browser remembers the selection; a new browser defaults to APP only. APP and Mac each show their storage path and latest backup timestamp.
+APP copy, external Mac copy and ZIP download can be selected independently. The browser remembers the selection; a new browser defaults to APP only. APP and Mac each show their storage path and latest backup timestamp. The ZIP download is a standard archive that common extraction tools read completely.
 
 Archives remain encrypted. ZIP downloads contain the encrypted archive, checksum and recovery instructions. Keep the recovery key separate from the server and archives; it is never published.
 

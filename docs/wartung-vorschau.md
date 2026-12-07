@@ -2,7 +2,7 @@
 
 **Deutsch** · [English](wartung-vorschau.en.md)
 
-APP plant die Abendwartung einmal wöchentlich samstags im Startfenster 18–20 Uhr Europe/Berlin. Auf den Schülerclients gibt es dafür keinen zweiten lokalen Zeitplan. Der Controller berücksichtigt registrierte Geräte und kann ausgeschaltete Geräte per WOL anfordern.
+APP plant die Abendwartung einmal wöchentlich samstags im Startfenster 18–20 Uhr Europe/Berlin. Auf den Schülerclients gibt es dafür keinen zweiten lokalen Zeitplan. Der Controller berücksichtigt registrierte Geräte und kann ausgeschaltete Geräte per WOL anfordern. Meldet der Verlauf „Wartungscode veraltet“, überträgt „Wartungscode aktualisieren“ unter Einrichtung nur den Wartungsteil auf die registrierten Clients, ohne Neuinstallation.
 
 Die Schülerwartung meldet Benutzer regulär ab, wartet auf das Sitzungsende, prüft Paketplanung und Systemzustand, installiert Updates und startet nach Erfolg neu. Zurückgebliebene RAM-Homes werden nur nach Prüfung behandelt. Bei Fehlern bleibt der Rechner zur Diagnose an.
 

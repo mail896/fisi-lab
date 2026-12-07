@@ -26,11 +26,12 @@
 <body>
   <aside class="sidebar">
     <a class="brand" id="lab-home" href="__BASE_PATH__/" title="Übersicht öffnen und aktualisieren"><img class="brand-mark" src="__BASE_PATH__/assets/cisco-lab.svg" alt="" width="40" height="40"><span>FISI-LAB<small>BBS Einbeck</small></span></a>
+    <button class="nav-collapse" type="button" data-nav-collapse aria-pressed="false" aria-label="Menü einklappen" title="Menü einklappen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg></button>
     <button id="nav-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="lab-navigation"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menü</span></button>
     <nav id="lab-navigation" aria-label="Bereiche">
       <a data-student href="__BASE_PATH__/"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Übersicht</span></a>
       <p class="nav-group-label" data-student>Unterricht</p>
-      <a data-admin-nav href="__BASE_PATH__/schuelerstart"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Schüler-Startseite</span></a>
+      <a data-teacher-nav href="__BASE_PATH__/schuelerstart"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Schüler-Startseite</span></a>
       <a href="__BASE_PATH__/unterricht"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="12" rx="2"/><path d="M7 7h4m-4 4h8M8 21l4-6 4 6M2 19h3m14 0h3"/></svg><span>Liveübersicht</span></a>
       <a data-student href="__BASE_PATH__/aufgaben"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 3h8v4H8zM8 5H5v16h14V5h-3M8 12h8M8 16h5"/></svg><span>Netzplanung &amp; Routing</span></a>
       <a data-student href="__BASE_PATH__/linux-aufgaben"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/></svg><span>Fehlersuche im Netz</span></a>
@@ -295,6 +296,13 @@
         <p><button id="intake-accept" class="button primary" type="button" disabled>LAB-08B abnehmen und weitere Clients freigeben</button></p>
         <p id="intake-accept-status" role="status"></p>
       </article>
+      <article class="panel setup-card"><div class="setup-card-heading"><h2>Wartungscode aktualisieren</h2></div>
+        <p class="muted">Für bereits eingerichtete Schülerclients. Es werden nur die drei Client-Code-Dateien der Wartung ersetzt; Baseline, Pakete und Zeitplan bleiben unberührt.</p>
+        <div class="maintenance-actions"><button type="button" class="pager-button" id="code-update-all">Alle registrierten auswählen</button><button type="button" class="pager-button" id="code-update-none">Auswahl leeren</button></div>
+        <fieldset id="code-update-targets" class="maintenance-targets"><legend class="sr-only">Registrierte Schülerclients</legend></fieldset>
+        <button type="button" class="button secondary" id="code-update-start" disabled>Wartungscode aktualisieren</button>
+        <p id="code-update-status" class="setup-status" role="status"></p>
+      </article>
       <article class="panel setup-history" aria-labelledby="fresh-history-title"><div class="section-heading"><div><p class="eyebrow">Aufträge &amp; Ergebnisse</p><h2 id="fresh-history-title">Installationsverlauf</h2></div><span class="field-hint">Neueste zuerst</span></div>
         <p id="fresh-empty" class="muted" hidden>Noch keine Einrichtung gestartet. Beginne oben mit der Geräteprüfung.</p>
         <ul id="fresh-runs" class="setup-runs"></ul>
@@ -521,6 +529,7 @@
           <p id="maintenance-selection" class="field-hint" role="status"></p>
           <p id="maintenance-policy" class="muted">Nutzer regulär abmelden, Updates installieren und nach Erfolg neu starten.</p>
           <div class="maintenance-actions"><button type="button" class="button secondary" id="maintenance-refresh">Status prüfen</button><button type="button" class="button primary" id="maintenance-start" disabled>Wartung starten</button></div>
+          <p class="field-hint">Meldet der Verlauf veralteten Wartungscode, diesen unter <a href="__BASE_PATH__/installationsfolge">Einrichtung</a> aktualisieren. Der Client-Dienst muss dafür beendet sein.</p>
           <p class="field-hint">Ein eigens geweckter Rechner wird nach erfolgreichem Neustart wieder ausgeschaltet. Der Teacher wird hier nicht mitgestartet.</p>
           <p id="maintenance-status" class="setup-status" role="status">Registrierte Clients werden geladen …</p>
           <details id="maintenance-details" class="maintenance-details" hidden><summary>Technischer Status</summary><pre id="maintenance-output" class="console-output"></pre></details>

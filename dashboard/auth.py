@@ -32,6 +32,8 @@ TOKEN = re.compile(r'[A-Za-z0-9_-]{43}\Z')
 ACCOUNT = re.compile(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}\Z')
 # IServ role whose holders may only generate and export practice tasks.
 STUDENT_ROLES = {'student', 'role_student'}
+MAX_SESSION_SECONDS = 10 * 3600
+RENEW_BEFORE_SECONDS = 5 * 60
 
 
 class AuthError(ValueError):
@@ -58,6 +60,11 @@ def digest(value):
 
 def same(left, right):
     return isinstance(left, str) and isinstance(right, str) and hmac.compare_digest(left.encode(), right.encode())
+
+
+def renewal_due(session, now):
+    return (bool(session.get('refresh_token')) and session['expires'] < session.get('absolute_expires', float('inf'))
+            and 0 < session['expires'] - now <= RENEW_BEFORE_SECONDS)
 
 
 def cookie_value(header, name):
@@ -300,7 +307,12 @@ class Provider:
             expires = min(float(claims['exp']), self.clock() + seconds, self.clock() + 3600)
             if not math.isfinite(expires) or expires <= self.clock():
                 raise AuthError()
-            return dict(identity=user, subject=claims['sub'], access=access, expires=expires)
+            refresh_token = tokens.get('refresh_token')
+            if refresh_token is not None and (not isinstance(refresh_token, str) or not 1 <= len(refresh_token) <= 16384
+                                              or any(char in refresh_token for char in '\r\n\0')):
+                raise AuthError()
+            return dict(identity=user, subject=claims['sub'], access=access, expires=expires,
+                        refresh_token=refresh_token)
         except (jwt.PyJWTError, ValueError, TypeError, KeyError, OverflowError) as error:
             if isinstance(error, AuthError):
                 raise
@@ -311,6 +323,63 @@ class Provider:
         if not same(info.get('sub'), session['subject']):
             raise Denied()
         return identity(info, self.settings)
+
+    def renew(self, session):
+        """Exchange a RAM-only credential and verify the new subject before use."""
+        import jwt
+        tokens = self.fetch(self.metadata()['token_endpoint'], data=dict(
+            grant_type='refresh_token', refresh_token=session['refresh_token'],
+            client_id=self.settings['client_id'], client_secret=self.settings['client_secret']))
+        access = tokens.get('access_token')
+        if (not isinstance(access, str) or not 1 <= len(access) <= 16384
+                or any(char in access for char in '\r\n\0')
+                or not isinstance(tokens.get('token_type'), str) or tokens['token_type'].lower() != 'bearer'):
+            raise AuthError()
+        rotated = tokens.get('refresh_token', session['refresh_token'])
+        if (not isinstance(rotated, str) or not 1 <= len(rotated) <= 16384
+                or any(char in rotated for char in '\r\n\0')):
+            raise AuthError()
+        try:
+            seconds = float(tokens.get('expires_in', 300))
+            if not math.isfinite(seconds) or seconds <= 0:
+                raise AuthError()
+            expires = min(self.clock() + seconds, self.clock() + 3600)
+            token = tokens.get('id_token')
+            claims = None
+            if token is not None:
+                if not isinstance(token, str) or not 1 <= len(token) <= 32768:
+                    raise AuthError()
+                claims = jwt.decode(token, self.key(token), algorithms=['RS256'], issuer=ISSUER,
+                                    audience=self.settings['client_id'], leeway=30,
+                                    options={'require': ['iss', 'aud', 'exp', 'iat', 'sub']})
+                if not same(claims.get('sub'), session['subject']):
+                    raise Denied()
+                if (any(type(claims[key]) not in (int, float) or not math.isfinite(claims[key])
+                        for key in ('exp', 'iat'))
+                        or ('azp' in claims and claims['azp'] != self.settings['client_id'])
+                        or (isinstance(claims['aud'], list) and len(claims['aud']) > 1
+                            and claims.get('azp') != self.settings['client_id'])):
+                    raise AuthError()
+                if 'at_hash' in claims:
+                    expected = base64.urlsafe_b64encode(hashlib.sha256(access.encode()).digest()[:16]).decode().rstrip('=')
+                    if not same(claims['at_hash'], expected):
+                        raise AuthError()
+                expires = min(expires, float(claims['exp']))
+            info = self.fetch(self.metadata()['userinfo_endpoint'], bearer=access)
+            if not same(info.get('sub'), session['subject']):
+                raise Denied()
+            if claims:
+                for key in ('iserv:groups', 'iserv:roles', 'iserv:uuid', 'preferred_username'):
+                    if key not in info and key in claims:
+                        info[key] = claims[key]
+            user = identity(info, self.settings)
+            if expires <= self.clock():
+                raise AuthError()
+            return dict(access=access, refresh_token=rotated, expires=expires, identity=user)
+        except (jwt.PyJWTError, ValueError, TypeError, KeyError, OverflowError) as error:
+            if isinstance(error, AuthError):
+                raise
+            raise AuthError() from None
 
 
 class Auth:
@@ -339,7 +408,7 @@ class Auth:
                 if mapping[key]['expires'] <= self.clock():
                     del mapping[key]
 
-    def begin(self, previous=None):
+    def begin(self, previous=None, return_to=None):
         with self.lock:
             self.purge()
             self.login_times = [stamp for stamp in self.login_times if stamp > self.clock() - 60]
@@ -354,7 +423,8 @@ class Auth:
         try:
             tid = secrets.token_urlsafe(32)
             tx = dict(state=secrets.token_urlsafe(32), nonce=secrets.token_urlsafe(32),
-                      verifier=secrets.token_urlsafe(48), expires=self.clock() + 300)
+                      verifier=secrets.token_urlsafe(48), expires=self.clock() + 300,
+                      return_to=return_to)
             url = self.provider.begin(tx)
             with self.lock:
                 self.transactions[digest(tid)] = tx
@@ -406,7 +476,9 @@ class Auth:
             if previous_sid:
                 self.sessions.pop(digest(previous_sid), None)
             sid = secrets.token_urlsafe(32)
-            session.update(csrf=secrets.token_urlsafe(32), checked=self.clock())
+            session.update(csrf=secrets.token_urlsafe(32), checked=self.clock(),
+                           absolute_expires=self.clock() + MAX_SESSION_SECONDS,
+                           login_return=tx.get('return_to'))
             self.sessions[digest(sid)] = session
             if session['identity']['role'] == 'admin':
                 proof = dict(account=session['identity']['account'], uuid=session['identity']['uuid'],
@@ -423,7 +495,7 @@ class Auth:
             session = self.sessions.get(key)
             if not session:
                 return None
-            if session['checked'] >= self.clock() - 60:
+            if session['checked'] >= self.clock() - 60 and not renewal_due(session, self.clock()):
                 return session
             refresh_lock = session.setdefault('_refresh_lock', threading.Lock())
         # Only requests for this session wait for its IServ check. Other sessions
@@ -433,23 +505,40 @@ class Auth:
                 self.purge()
                 if self.sessions.get(key) is not session:
                     return None
-                if session['checked'] >= self.clock() - 60:
+                if session['checked'] >= self.clock() - 60 and not renewal_due(session, self.clock()):
                     return session
                 snapshot = dict(session)
             try:
-                identity = self.provider.refresh(snapshot)
+                renewed = None
+                if renewal_due(snapshot, self.clock()):
+                    try:
+                        renewed = self.provider.renew(snapshot)
+                    except AuthError as error:
+                        if isinstance(error, Denied):
+                            raise
+                        # A failed exchange leaves the old session usable until its original expiry.
+                identity = renewed['identity'] if renewed else (self.provider.refresh(snapshot)
+                           if snapshot['checked'] < self.clock() - 60 else snapshot['identity'])
             except Denied:
                 with self.lock:
                     if self.sessions.get(key) is session:
                         self.sessions.pop(key, None)
                 raise
             with self.lock:
-                self.purge()
                 if self.sessions.get(key) is not session:
+                    return None
+                if session.get('absolute_expires', float('inf')) <= self.clock():
+                    self.sessions.pop(key, None)
                     return None
                 # Sessions created before group capture need a fresh sign-in.
                 if identity.get('role') == 'student' and 'groups' not in snapshot.get('identity', {}):
                     identity.pop('groups', None)
+                if renewed:
+                    session.update(access=renewed['access'], refresh_token=renewed['refresh_token'],
+                                   expires=min(renewed['expires'], session['absolute_expires']))
+                elif session['expires'] <= self.clock():
+                    self.sessions.pop(key, None)
+                    return None
                 session.update(identity=identity, checked=self.clock())
                 return session
 

@@ -17,7 +17,9 @@ import subprocess
 import threading
 from tempfile import TemporaryDirectory
 import uuid
-import zipfile
+import struct
+import time
+import zlib
 
 from maintenance.preview import BERLIN
 from dashboard.runtime import ROOT
@@ -406,16 +408,19 @@ class Backups:
             self.download_slots.release()
 
     @staticmethod
-    def write_zip(run, source, output):
-        # The encrypted member is already compressed. Stream it once without a
-        # second large file or an archive-sized RAM buffer, also on socket output.
-        with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_STORED, allowZip64=True) as saved:
-            info = zipfile.ZipInfo(run['file'])
-            info.external_attr = 0o600 << 16
-            with saved.open(info, 'w', force_zip64=True) as member:
-                shutil.copyfileobj(source, member, length=1024*1024)
-            saved.writestr(run['file']+'.sha256', f"{run['sha256']}  {run['file']}\n")
-            saved.writestr('RESTORE.txt', (ROOT/'deployment/apps/RESTORE.txt').read_bytes())
+    def prepare_zip(run, source):
+        """Plan a plain ZIP (stored, sizes and CRC in the local headers).
+
+        Streamed ZIPs with data descriptors and forced ZIP64 were only partly
+        extracted by common desktop tools (KDE Ark). The archive file is read
+        once for its CRC and then streamed a second time without a temporary
+        copy. ZIP64 is used only when an entry or offset really needs it.
+        """
+        return _PlainZip(run, source)
+
+    @classmethod
+    def write_zip(cls, run, source, output):
+        cls.prepare_zip(run, source).write(output)
 
     def confirm(self, run_id):
         self.deploys.validate_id(run_id)
@@ -699,3 +704,84 @@ class Backups:
                 self.save(run)
             finally:
                 self.deploys.lock.release()
+
+
+class _PlainZip:
+    LIMIT = 0xFFFFFFFF
+
+    def __init__(self, run, source):
+        stamp = time.localtime()
+        self.dos_time = (stamp.tm_hour << 11) | (stamp.tm_min << 5) | (stamp.tm_sec // 2)
+        self.dos_date = ((stamp.tm_year - 1980) << 9) | (stamp.tm_mon << 5) | stamp.tm_mday
+        self.source = source
+        source.seek(0)
+        crc, size = 0, 0
+        while chunk := source.read(1024 * 1024):
+            crc = zlib.crc32(chunk, crc)
+            size += len(chunk)
+        source.seek(0)
+        checksum = f"{run['sha256']}  {run['file']}\n".encode()
+        guide = (ROOT/'deployment/apps/RESTORE.txt').read_bytes()
+        self.entries = [(run['file'], size, crc & 0xFFFFFFFF, None),
+                        (run['file'] + '.sha256', len(checksum), zlib.crc32(checksum), checksum),
+                        ('RESTORE.txt', len(guide), zlib.crc32(guide), guide)]
+        self.layout, offset = [], 0
+        for name, size, crc, data in self.entries:
+            encoded = name.encode()
+            zip64 = size >= self.LIMIT
+            header = self._local(encoded, size, crc, zip64)
+            self.layout.append((encoded, size, crc, data, offset, header))
+            offset += len(header) + size
+        self.directory = b''.join(self._central(encoded, size, crc, at)
+                                  for encoded, size, crc, _data, at, _header in self.layout)
+        self.directory_offset = offset
+        self.end = self._end(len(self.layout), len(self.directory), offset)
+        self.size = offset + len(self.directory) + len(self.end)
+
+    def _local(self, name, size, crc, zip64):
+        extra = struct.pack('<HHQQ', 1, 16, size, size) if zip64 else b''
+        shown = self.LIMIT if zip64 else size
+        return struct.pack('<IHHHHHIIIHH', 0x04034b50, 45 if zip64 else 20, 0x0800, 0,
+                           self.dos_time, self.dos_date, crc, shown, shown, len(name), len(extra)) + name + extra
+
+    def _central(self, name, size, crc, offset):
+        values = []
+        if size >= self.LIMIT:
+            values += [size, size]
+        if offset >= self.LIMIT:
+            values.append(offset)
+        extra = struct.pack('<HH', 1, 8 * len(values)) + struct.pack('<' + 'Q' * len(values), *values) if values else b''
+        version = 45 if values else 20
+        return struct.pack('<IHHHHHHIIIHHHHHII', 0x02014b50, (3 << 8) | version, version, 0x0800, 0,
+                           self.dos_time, self.dos_date, crc,
+                           self.LIMIT if size >= self.LIMIT else size, self.LIMIT if size >= self.LIMIT else size,
+                           len(name), len(extra), 0, 0, 0, (0o100600 << 16),
+                           self.LIMIT if offset >= self.LIMIT else offset) + name + extra
+
+    def _end(self, count, length, offset):
+        record = b''
+        if offset >= self.LIMIT or length >= self.LIMIT:
+            at = offset + length
+            record = struct.pack('<IQHHIIQQQQ', 0x06064b50, 44, (3 << 8) | 45, 45, 0, 0,
+                                 count, count, length, offset)
+            record += struct.pack('<IIQI', 0x07064b50, 0, at, 1)
+        return record + struct.pack('<IHHHHIIH', 0x06054b50, 0, 0, count, count,
+                                    min(length, self.LIMIT), min(offset, self.LIMIT), 0)
+
+    def write(self, output):
+        written = 0
+        for encoded, size, crc, data, _offset, header in self.layout:
+            output.write(header)
+            if data is not None:
+                output.write(data)
+                continue
+            self.source.seek(0)
+            check, count = 0, 0
+            while chunk := self.source.read(1024 * 1024):
+                check = zlib.crc32(chunk, check)
+                count += len(chunk)
+                output.write(chunk)
+            if count != size or (check & 0xFFFFFFFF) != crc:
+                raise ValueError('Die Sicherungsdatei hat sich während des Downloads verändert.')
+        output.write(self.directory)
+        output.write(self.end)

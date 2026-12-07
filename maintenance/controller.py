@@ -27,7 +27,7 @@ STATE = Path.home()/'.local/state/cisco-lab-dashboard/maintenance'
 MAINTENANCE_TIMEOUT = 4 * 60 * 60
 
 PROBE = r'''
-import json, re, socket, subprocess, sys
+import hashlib, json, re, socket, subprocess, sys
 from pathlib import Path
 host = sys.argv[1]
 if socket.gethostname() != host:
@@ -46,6 +46,11 @@ for row in read('loginctl', 'list-sessions', '--no-legend').splitlines():
         raise SystemExit('Sitzung nicht eindeutig.')
     occupied |= kind.startswith('user')
 result = Path('/var/lib/cisco-lab-maintenance/result.json')
+code_root = Path('/usr/local/lib/cisco-lab-maintenance')
+code_hashes = {}
+for name in ('maintenance/pilot.py', 'maintenance/preview.py', 'dashboard/room_action.py'):
+    path = code_root / name
+    code_hashes[name] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() and not path.is_symlink() else None
 manifest = json.loads(Path('/etc/cisco-lab/network.json').read_text())
 command = subprocess.run(['systemctl','show','cisco-lab-maintenance.service','-p','ExecStart','--value'], text=True, capture_output=True)
 print(json.dumps(dict(host=host, uptime=float(Path('/proc/uptime').read_text().split()[0]),
@@ -55,8 +60,18 @@ print(json.dumps(dict(host=host, uptime=float(Path('/proc/uptime').read_text().s
   active=read('systemctl','show','cisco-lab-maintenance.service','-p','ActiveState','--value'),
   occupied=occupied, home_mounted=any(line.startswith('/var/lib/iserv/client/home/')
       for line in read('findmnt','-n','-o','TARGET').splitlines()),
-  result=json.loads(result.read_text()) if result.is_file() else None)))
+  result=json.loads(result.read_text()) if result.is_file() else None,
+  code_hashes=code_hashes)))
 '''
+
+CLIENT_CODE_FILES = ('maintenance/pilot.py', 'maintenance/preview.py', 'dashboard/room_action.py')
+OUTDATED = 'Client-Wartungscode veraltet – bitte über Einrichtung aktualisieren.'
+SKIPPED_WINDOW = 'Client kennt das neue Startfenster nicht – Client-Wartungscode veraltet.'
+
+
+def client_code_hashes():
+    return {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+            for name in CLIENT_CODE_FILES}
 
 
 def now():
@@ -217,6 +232,14 @@ def completed_today():
     return completed
 
 
+def outdated_today():
+    today = datetime.now(BERLIN).date()
+    return {host for record in history()
+            if not record.get('manual_pilot') and datetime.fromisoformat(record['started']).date() == today
+            for host, result in record.get('results', {}).items()
+            if result.get('status') == 'outdated'}
+
+
 def on_host(host, record, route, manual):
     was_reachable=reachable(host)
     wake_started=time.monotonic()
@@ -234,9 +257,14 @@ def on_host(host, record, route, manual):
         raise RuntimeError('Client nach Aufwecken oder laufender Wartung nicht erreichbar.')
     woke=not was_reachable and new_boot_after_wake(first['uptime'],time.monotonic()-wake_started)
     print(host + ': Identität geprüft; Wartungszustand wird verfolgt.', flush=True)
+    previous=first.get('result') or {}
+    if (not manual and previous.get('status') == 'skipped' and previous.get('detail') == 'outside_start_window'
+            and datetime.fromisoformat(previous['time']).astimezone(BERLIN).date() == datetime.now(BERLIN).date()):
+        return dict(status='outdated', reason=SKIPPED_WINDOW, woke=woke)
+    if first.get('code_hashes') != client_code_hashes():
+        return dict(status='outdated', reason=OUTDATED, woke=woke)
     if not first['evening']:
         return dict(status='skipped',reason='Client hat noch nicht den neuen Abendmodus.',woke=False)
-    previous=first.get('result') or {}
     already_done=(previous.get('status')=='success' and previous.get('boot_id')!=first['boot_id']
                   and datetime.fromisoformat(previous['time']).astimezone(BERLIN).date()==datetime.now(BERLIN).date())
     requested=datetime.now(BERLIN)-timedelta(seconds=1)
@@ -256,6 +284,8 @@ def on_host(host, record, route, manual):
             last_reachable=time.monotonic()
             result=data.get('result') or {}
             fresh=result.get('time') and datetime.fromisoformat(result['time'])>=requested
+            if result.get('status') == 'skipped' and result.get('detail') == 'outside_start_window' and fresh:
+                return dict(status='outdated', reason=SKIPPED_WINDOW, woke=woke)
             if result.get('status')=='failed' and fresh:
                 detail = str(result.get('detail') or '').strip()[:500]
                 raise RuntimeError('Clientwartung fehlgeschlagen'+(': '+detail if detail else '.')+
@@ -332,13 +362,13 @@ def run(manual=False, selected=None, controller_host='LAB-Teacher'):
     if not enrolled:
         raise ValueError('Keine Clients für den neuen Wartungsablauf registriert.')
     if not manual:
-        done = completed_today()
+        done = completed_today() | outdated_today()
         enrolled = {host: data for host, data in enrolled.items() if host not in done}
         if not enrolled:
             from maintenance import teacher_controller
-            if (controller_host != 'apps' or not teacher_controller.enabled()
+            if (outdated_today() or controller_host != 'apps' or not teacher_controller.enabled()
                     or teacher_controller.today('succeeded') or teacher_controller.today('failed')):
-                print('Alle registrierten Clients sind heute bereits fertig. Kein erneutes Aufwecken.')
+                print('Alle registrierten Clients sind heute bearbeitet oder wegen veraltetem Wartungscode gesperrt. Kein erneutes Aufwecken.')
                 return
     lock=OperationLock(STATE.parent/'operation.lock')
     if not lock.acquire(blocking=False):
@@ -431,7 +461,12 @@ def execute_locked(enrolled, manual):
                         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as cleanup_error:
                             record['results'][host]['cleanup_error'] = str(cleanup_error)
                 save()
-        record['status']='failed' if any(result['status']=='failed' for result in record['results'].values()) else 'finished'
+        record['status']='failed' if any(result['status'] in ('failed', 'outdated')
+                                         for result in record['results'].values()) else 'finished'
+        outdated = sum(result['status'] == 'outdated' for result in record['results'].values())
+        if outdated:
+            record['reason'] = (f'{outdated} ' + ('Client' if outdated == 1 else 'Clients') +
+                                ' mit veraltetem Wartungscode; heute kein erneuter automatischer Start.')
         try:
             invalidate_client_report(record)
         except OSError as error:

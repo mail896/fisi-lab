@@ -30,7 +30,8 @@ class ControllerTests(unittest.TestCase):
 
     def state(self, **values):
         data = dict(evening=True, active='inactive', uptime=10000,
-                    boot_id='old', occupied=False, home_mounted=False, result=None)
+                    boot_id='old', occupied=False, home_mounted=False, result=None,
+                    code_hashes=controller.client_code_hashes())
         data.update(values)
         return data
 
@@ -69,6 +70,30 @@ class ControllerTests(unittest.TestCase):
         self.start.assert_not_called()
         self.packages.assert_not_called()
         self.power.assert_not_called()
+
+    def test_outdated_client_is_blocked_before_service_start(self):
+        self.probe.return_value = self.state(code_hashes={'maintenance/pilot.py': 'old'})
+        result = controller.on_host(self.host, self.record, None, False)
+        self.assertEqual(result['status'], 'outdated')
+        self.assertIn('Einrichtung aktualisieren', result['reason'])
+        self.start.assert_not_called()
+
+    def test_skipped_window_is_reported_immediately(self):
+        self.probe.side_effect = [self.state(), self.state(result=dict(
+            self.result('skipped'), detail='outside_start_window'))]
+        with patch.object(controller, 'start_allowed', return_value=True):
+            result = controller.on_host(self.host, self.record, None, False)
+        self.assertEqual(result['status'], 'outdated')
+        self.assertIn('neue Startfenster', result['reason'])
+        self.assertEqual(self.probe.call_count, 2)
+
+    def test_existing_skip_is_identified_before_version_mismatch(self):
+        self.probe.return_value = self.state(code_hashes={}, result=dict(
+            self.result('skipped'), detail='outside_start_window'))
+        result = controller.on_host(self.host, self.record, None, False)
+        self.assertEqual(result['status'], 'outdated')
+        self.assertIn('neue Startfenster', result['reason'])
+        self.start.assert_not_called()
 
     def test_woken_free_client_is_powered_off_after_confirmed_reboot(self):
         self.reachable.return_value = False
@@ -121,6 +146,26 @@ class ControllerTests(unittest.TestCase):
         record['manual_pilot'] = True
         with patch.object(controller, 'history', return_value=[record]):
             self.assertEqual(controller.completed_today(), set())
+
+    def test_outdated_client_has_daily_barrier_without_counting_as_success(self):
+        record = dict(started=datetime.now(BERLIN).isoformat(), results={
+            'LAB-08A': {'status': 'outdated'}})
+        with patch.object(controller, 'history', return_value=[record]):
+            self.assertEqual(controller.outdated_today(), {'LAB-08A'})
+            self.assertEqual(controller.completed_today(), set())
+
+    def test_outdated_client_is_not_restarted_by_next_automatic_tick(self):
+        from maintenance import teacher_controller
+        with patch.object(controller.socket, 'gethostname', return_value='apps'), \
+             patch.object(controller, 'start_allowed', return_value=True), \
+             patch.object(controller, 'targets', return_value={self.host: self.record}), \
+             patch.object(controller, 'outdated_today', return_value={self.host}), \
+             patch.object(teacher_controller, 'enabled', return_value=False), \
+             patch.object(controller, 'execute') as execute:
+            controller.run(False, None, 'apps')
+        execute.assert_not_called()
+        self.probe.assert_not_called()
+        self.wake.assert_not_called()
 
     def test_closed_start_window_defers_new_work(self):
         self.probe.return_value = self.state()

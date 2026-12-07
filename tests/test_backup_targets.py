@@ -126,6 +126,44 @@ class BackupTargetTests(unittest.TestCase):
             self.assertEqual(saved.read('RESTORE.txt'),b'LAB restore guide fixture')
             self.assertNotIn(self.manager.key.read_bytes(),output.data)
 
+    def test_zip_is_plain_without_data_descriptor_or_forced_zip64(self):
+        # KDE Ark extracted only the first member of the former streamed ZIP64 download.
+        run,path=self.archive()
+        output=io.BytesIO()
+        with self.manager.download(run['id']) as (record,source):
+            plan=self.manager.prepare_zip(record,source);plan.write(output)
+        data=output.getvalue();self.assertEqual(plan.size,len(data))
+        with zipfile.ZipFile(io.BytesIO(data)) as saved:
+            self.assertIsNone(saved.testzip())
+            for info in saved.infolist():
+                self.assertFalse(info.flag_bits & 0x08,info.filename)
+                self.assertNotIn(b'\x01\x00',info.extra[:2],info.filename)
+                self.assertGreater(info.date_time[0],1980)
+                self.assertEqual(info.compress_type,zipfile.ZIP_STORED)
+            self.assertEqual(saved.read(run['file']),path.read_bytes())
+        self.assertNotIn(b'PK\x06\x06',data)
+        import ctypes,ctypes.util,tempfile
+        name=ctypes.util.find_library('zip')
+        if name:
+            lib=ctypes.CDLL(name);lib.zip_open.restype=ctypes.c_void_p;lib.zip_close.argtypes=[ctypes.c_void_p]
+            with tempfile.NamedTemporaryFile(suffix='.zip') as handle:
+                handle.write(data);handle.flush();error=ctypes.c_int()
+                archive=lib.zip_open(handle.name.encode(),16|4,ctypes.byref(error))
+                self.assertTrue(archive,f'libzip error {error.value}');lib.zip_close(archive)
+
+    def test_zip_uses_zip64_only_for_members_above_four_gib(self):
+        from dashboard.backup import _PlainZip
+        huge=0xFFFFFFFF+10
+        plan=_PlainZip.__new__(_PlainZip);plan.dos_time=plan.dos_date=0
+        local=plan._local(b'x',huge,0,True)
+        self.assertEqual(local[4:6],(45).to_bytes(2,'little'))
+        self.assertIn(huge.to_bytes(8,'little'),local)
+        self.assertNotIn(huge.to_bytes(8,'little'),plan._local(b'x',100,0,False))
+        self.assertIn((0xFFFFFFFF).to_bytes(4,'little')*2,plan._central(b'x',huge,0,5))
+        end=plan._end(3,100,huge)
+        self.assertTrue(end.startswith(b'PK\x06\x06'));self.assertIn(b'PK\x05\x06',end)
+        self.assertNotIn(b'PK\x06\x06',plan._end(3,100,1000))
+
     def test_history_page_turn_reuses_cached_snapshot_metadata(self):
         self.archive('a')
         self.archive('b')
@@ -180,6 +218,7 @@ class BackupTargetTests(unittest.TestCase):
                     self.assertIn('.zip',response.getheader('Content-Disposition'))
                     self.assertIn('FISI-LAB-APP-Konfiguration-', response.getheader('Content-Disposition'))
                     with zipfile.ZipFile(io.BytesIO(body)) as saved:self.assertIsNone(saved.testzip())
+                    self.assertEqual(int(response.getheader('Content-Length')),len(body))
                 if method=='HEAD':self.assertEqual(body,b'')
             finally:connection.close()
 

@@ -349,6 +349,7 @@ function renderFreshRun(run) {
   row.className = 'setup-run';
   row.dataset.state = run.status;
   const phase = run.kind === 'bootstrap' ? 'SSH-Erstaufnahme'
+    : run.kind === 'maintenance_code' ? 'Nur Wartungscode'
     : run.phase === 'cisco' ? 'Sammelkonto' : run.phase === 'maintenance' ? 'Abendwartung' : 'LAB-Basis';
   const heading = document.createElement('div'); heading.className = 'setup-run-heading';
   const host = document.createElement('h3'); host.textContent = run.host;
@@ -422,6 +423,34 @@ function renderFreshActive(runs) {
   el('fresh-active-runs').replaceChildren(...runs.map(renderFreshRun));
 }
 
+const codeUpdateSelection = new Set();
+let codeUpdateHosts = [];
+let codeUpdateStarting = false;
+function updateCodeUpdateControls() {
+  const disabled = labRole !== 'admin' || freshBusy || codeUpdateStarting;
+  el('code-update-start').disabled = disabled || !codeUpdateSelection.size;
+  el('code-update-all').disabled = el('code-update-none').disabled = disabled || !codeUpdateHosts.length;
+  for (const input of el('code-update-targets').querySelectorAll('input')) input.disabled = disabled;
+}
+function renderCodeUpdateTargets(hosts) {
+  codeUpdateHosts = hosts;
+  for (const host of codeUpdateSelection) if (!hosts.includes(host)) codeUpdateSelection.delete(host);
+  el('code-update-targets').replaceChildren(...hosts.map(host => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox'; input.value = host; input.checked = codeUpdateSelection.has(host);
+    input.addEventListener('change', () => {
+      input.checked ? codeUpdateSelection.add(host) : codeUpdateSelection.delete(host);
+      updateCodeUpdateControls();
+    });
+    label.append(input, host); return label;
+  }));
+  el('code-update-status').textContent = hosts.length
+    ? 'Nur registrierte Clients wählen; der Wartungsdienst muss beendet sein.'
+    : 'Noch kein Client für die zentrale Wartung registriert.';
+  updateCodeUpdateControls();
+}
+
 async function loadFresh() {
   cancelPoll('fresh');
   const generation = ++freshGeneration;
@@ -460,6 +489,8 @@ async function loadFresh() {
       showFreshLog(logged);
     }
     paintFreshLogSelection();
+    renderCodeUpdateTargets(data.maintenance_hosts || []);
+    if (data.maintenance_hosts_error) el('code-update-status').textContent = data.maintenance_hosts_error;
     schedulePoll('fresh', loadFresh, freshBusy ? 3000 : 15000);
   } catch (error) {
     if (generation !== freshGeneration) return;
@@ -467,6 +498,33 @@ async function loadFresh() {
     schedulePoll('fresh', loadFresh, 5000, true);
   }
 }
+
+for (const [id, all] of [['code-update-all', true], ['code-update-none', false]])
+  el(id).addEventListener('click', () => {
+    if (labRole !== 'admin' || freshBusy || codeUpdateStarting) return;
+    codeUpdateSelection.clear();
+    if (all) for (const host of codeUpdateHosts) codeUpdateSelection.add(host);
+    for (const input of el('code-update-targets').querySelectorAll('input')) input.checked = all;
+    updateCodeUpdateControls();
+  });
+el('code-update-start').addEventListener('click', () => {
+  const hosts = [...codeUpdateSelection].sort();
+  if (!hosts.length || labRole !== 'admin' || freshBusy || codeUpdateStarting) return;
+  confirmCatalog(hosts.join(', ') + ' · nur Client-Wartungscode aktualisieren', async () => {
+    codeUpdateStarting = true;
+    updateCodeUpdateControls();
+    try {
+      await request('/api/maintenance/code-update', {hosts, confirmed: true});
+      await loadFresh();
+      el('code-update-status').textContent = 'Code-Aktualisierung gestartet. Prüfergebnis im Installationsverlauf ansehen.';
+    } catch (error) {
+      el('code-update-status').textContent = error.message;
+    } finally {
+      codeUpdateStarting = false;
+      updateCodeUpdateControls();
+    }
+  });
+});
 
 el('fresh-targets').addEventListener('change', updateFreshButtons);
 el('bootstrap-host').addEventListener('change', updateFreshButtons);
@@ -561,7 +619,7 @@ async function loadMaintenance() {
 }
 
 const maintenanceLabels = {running: 'Läuft', finished: 'Abgeschlossen', failed: 'Fehlgeschlagen',
-  succeeded: 'Erfolgreich', skipped: 'Übersprungen', deferred: 'Zurückgestellt', interrupted: 'Unterbrochen',
+  succeeded: 'Erfolgreich', skipped: 'Übersprungen', outdated: 'Wartungscode veraltet', deferred: 'Zurückgestellt', interrupted: 'Unterbrochen',
   disabled: 'Noch gesperrt', blocked: 'Wartet auf Schülerabschluss'};
 function maintenanceRunHeading(run) {
   const title = document.createElement('summary');
@@ -615,7 +673,7 @@ function maintenanceResultRows(run) {
     status.textContent = result ? result.status === 'succeeded' ? 'Neustart bestätigt'
       : maintenanceLabels[result.status] || result.status
       : run.status === 'running' ? 'Endergebnis steht noch aus' : 'Kein Ergebnis gespeichert';
-    status.className = 'badge ' + (result?.status === 'succeeded' ? 'good' : result?.status === 'failed' ? 'warn' : 'neutral');
+    status.className = 'badge ' + (result?.status === 'succeeded' ? 'good' : ['failed', 'outdated'].includes(result?.status) ? 'warn' : 'neutral');
     row.append(name, status);
     if (result) row.append(maintenancePackageInfo(result));
     if (result?.reason || result?.woke || result?.poweroff) {
@@ -695,6 +753,10 @@ async function loadMaintenanceHosts(refreshLive = false) {
           + (run.teacher.reason ? ' · ' + run.teacher.reason : '');
         list.append(row);
       }
+      if (run.reason) {
+        const row = document.createElement('li'); row.textContent = run.reason;
+        list.prepend(row);
+      }
       section.append(maintenanceRunHeading(run), list);
       return section;
     });
@@ -756,7 +818,6 @@ el('maintenance-start').addEventListener('click', () => {
     }
   });
 });
-
 if (currentPage === '/playbooks') loadCatalog();
 if (currentPage === '/installationsfolge') loadFresh();
 if (currentPage === '/wartung') loadMaintenanceHosts();

@@ -133,7 +133,8 @@ class BrowserWorkflowTests(unittest.TestCase):
         self.context.route('**/*', self.route)
 
     def fresh(self):
-        return dict(hosts=self.ready, hardware=[], runs=self.runs, veyon=True, busy=False, parallelism=4, playbook_groups=self.groups['groups'])
+        return dict(hosts=self.ready, hardware=[], runs=self.runs, veyon=True, busy=False, parallelism=4,
+                    playbook_groups=self.groups['groups'], maintenance_hosts=self.maintenance_hosts)
 
     def route(self, route):
         request = route.request
@@ -315,6 +316,7 @@ class BrowserWorkflowTests(unittest.TestCase):
             elif path.startswith('/api/playbooks/'):
                 job=path.rsplit('/',1)[-1];data=dict(content='# Fixture '+job,entry=self.catalog_entries[job])
             elif path == '/api/maintenance-hosts': data = dict(hosts=self.maintenance_hosts)
+            elif path == '/api/maintenance/code-update': data = dict(runs=[])
             elif path.startswith('/api/maintenance/') and path != '/api/maintenance/start':
                 data = dict(available=True,active='inactive',output='Fixture',can_start=self.maintenance_can_start)
             elif path == '/api/maintenance/start': data = dict(started=True)
@@ -774,6 +776,20 @@ class BrowserWorkflowTests(unittest.TestCase):
         self.page.evaluate("softwareState.runs=[{id:'already',kind:'plan',status:'succeeded',packages:['gimp'],targets:['LAB-08A'],results:{'LAB-08A':{status:'succeeded',changes:[],already:[{name:'gimp',version:'3.0'}],download_bytes:0}}}];softwarePlanId='already';softwareCart=new Set(['gimp']);softwareHosts=new Set(['LAB-08A']);softwareRenderPreview(softwareState.runs[0]);softwareButtons()")
         expect(self.page.locator('#software-preview-status')).to_contain_text('Keine Installation nötig')
         expect(self.page.locator('#software-install')).to_be_disabled()
+
+    def test_registered_client_code_refresh_is_separate_from_fresh_baseline(self):
+        self.page.goto(BASE+'/installationsfolge')
+        expect(self.page.locator('#code-update-targets input')).to_have_count(1)
+        self.page.locator('#code-update-all').click()
+        expect(self.page.locator('#code-update-start')).to_be_enabled()
+        self.page.locator('#code-update-start').click()
+        expect(self.page.locator('#catalog-confirm-text')).to_contain_text('nur Client-Wartungscode')
+        self.page.locator('#catalog-confirm button[value="start"]').click()
+        self.page.wait_for_function("document.querySelector('#code-update-status').textContent.includes('gestartet')")
+        updates = [payload for path, payload in self.calls if path == '/api/maintenance/code-update']
+        self.assertEqual(updates, [{'hosts': ['LAB-08A'], 'confirmed': True}])
+        self.assertFalse(any(path == '/api/fresh/start' for path, _ in self.calls))
+        self.assertFalse(self.errors, self.errors)
 
     def test_fresh_b_whole_gui_path_without_manual_hostkey_or_ssh_help(self):
         self.page.goto(BASE+'/installationsfolge')
