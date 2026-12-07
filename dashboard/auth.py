@@ -407,6 +407,14 @@ class Auth:
         self.automation_token = read_settings_token(path)
         from dashboard.login_audit import LoginAudit
         self.audit = LoginAudit(directory / 'logins', clock=clock)
+        self.ereignis = None  # Optionaler Beobachter ohne fachliche Kopplung.
+
+    def _emit(self, code, identity=None):
+        if self.ereignis is not None:
+            try:
+                self.ereignis(code, identity)
+            except Exception:
+                pass  # Beobachtung darf Anmeldung und Sitzung nie beeinflussen.
 
     @property
     def local_login_enabled(self):
@@ -455,6 +463,7 @@ class Auth:
         if (not tx or any(len(value) != 1 for value in values.values())
                 or not same(values.get('state', [''])[0], tx['state'])
                 or ('iss' in values and values['iss'][0] != ISSUER)):
+            self._emit('login_denied')
             raise AuthError('Die Anmeldung ist abgelaufen oder ungültig. Bitte neu beginnen.')
         if values.get('error'):
             if values['error'][0] == 'invalid_scope' and getattr(self.provider, 'scopes', BASE_SCOPES) != BASE_SCOPES:
@@ -462,14 +471,18 @@ class Auth:
                 self.provider.scopes = BASE_SCOPES
                 print('IServ lehnt Scope iserv:roles ab; Anmeldung ohne Rollen, Schülerzugang inaktiv.', flush=True)
                 self.audit.append('failed', 'verification_failed')
+                self._emit('login_denied')
                 raise AuthError('IServ hat die Rollenabfrage abgelehnt. Bitte die Anmeldung über „IServ Login“ neu starten.')
             if values['error'][0] == 'access_denied':
                 self.audit.append('denied', 'provider_denied')
+                self._emit('login_denied')
                 raise Denied(message='IServ hat den Zugang nicht freigegeben oder die Anmeldung wurde abgebrochen. FISI-LAB ist für Kollegium und Schüler vorgesehen. IServ hat dabei keinen Kontonamen an die LAB-Verwaltung übermittelt.')
             self.audit.append('failed', 'verification_failed')
+            self._emit('login_denied')
             raise AuthError()
         code = values.get('code', [''])[0]
         if not 1 <= len(code) <= 2048 or any(char in code for char in '\r\n\0'):
+            self._emit('login_denied')
             raise AuthError()
         if not self.slots.acquire(timeout=10):
             raise AuthError('IServ-Anmeldung ist ausgelastet. Bitte neu beginnen.', 503)
@@ -477,9 +490,11 @@ class Auth:
             session = self.provider.complete(code, tx)
         except Denied as error:
             self.audit.append('denied', 'not_collegium' if error.user else 'verification_failed', error.user)
+            self._emit('login_denied', error.user)
             raise
         except AuthError as error:
             self.audit.append('failed', 'provider_unavailable' if error.status == 503 else 'verification_failed')
+            self._emit('login_denied')
             raise
         finally:
             self.slots.release()
@@ -488,6 +503,7 @@ class Auth:
             if len(self.sessions) >= 3000:
                 raise AuthError('Anmeldung ist ausgelastet. Bitte später erneut versuchen.', 503)
             self.audit.append('success', 'signed_in', session['identity'])
+            self._emit('login_ok', session['identity'])
             if previous_sid:
                 self.sessions.pop(digest(previous_sid), None)
             sid = secrets.token_urlsafe(32)
@@ -530,10 +546,12 @@ class Auth:
                            + MAX_SESSION_SECONDS) / 3600
                     try:
                         renewed = self.provider.renew(snapshot)
+                        self._emit('renew_ok', snapshot.get('identity'))
                         # Lean renewal log: outcome, remaining validity and session age; no token, no account.
                         print(f'IServ-Sitzung erneuert nach {age:.1f} h; gültig weitere '
                               f'{max(0, int((renewed["expires"] - self.clock()) / 60))} min', flush=True)
                     except AuthError as error:
+                        self._emit('renew_failed', snapshot.get('identity'))
                         print(f'IServ-Sitzungserneuerung fehlgeschlagen nach {age:.1f} h: '
                               f'{"Identität geändert" if isinstance(error, Denied) else "HTTP " + str(getattr(error, "http_status", "-")) + " " + str(getattr(error, "oauth_error", None) or type(error).__name__)}',
                               flush=True)
@@ -541,6 +559,7 @@ class Auth:
                             raise
                         # A failed exchange leaves the old session usable until its original expiry.
                 if renewed is None and snapshot['expires'] <= self.clock():
+                    self._emit('renew_failed', snapshot.get('identity'))
                     with self.lock:
                         if self.sessions.get(key) is session:
                             self.sessions.pop(key, None)
@@ -548,6 +567,7 @@ class Auth:
                 identity = renewed['identity'] if renewed else (self.provider.refresh(snapshot)
                            if snapshot['checked'] < self.clock() - 60 else snapshot['identity'])
             except Denied:
+                self._emit('renew_failed', snapshot.get('identity'))
                 with self.lock:
                     if self.sessions.get(key) is session:
                         self.sessions.pop(key, None)
